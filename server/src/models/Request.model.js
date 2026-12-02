@@ -237,10 +237,8 @@ const requestSchema = new mongoose.Schema(
     },
     pricingPlan: {
       type: String,
-      enum: {
-        values: ALL_SUPPORTED_PRICING_PLANS,
-        message: 'Invalid pricing plan',
-      },
+      trim: true,
+      maxlength: [80, 'Pricing plan name cannot exceed 80 characters'],
       default: 'Standard',
     },
     estimatedPrice: {
@@ -251,8 +249,19 @@ const requestSchema = new mongoose.Schema(
     pricing: {
       plan: {
         type: String,
-        enum: ALL_SUPPORTED_PRICING_PLANS,
+        trim: true,
+        maxlength: [80, 'Pricing plan name cannot exceed 80 characters'],
         default: 'Standard',
+      },
+      planId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'PricingPlan',
+        default: null,
+      },
+      planSlug: {
+        type: String,
+        trim: true,
+        default: '',
       },
       pricePerPage: {
         type: Number,

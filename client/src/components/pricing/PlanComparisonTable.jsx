@@ -1,16 +1,5 @@
 import { Check, Minus, X } from 'lucide-react';
-
-const COMPARISON_ROWS = [
-  { feature: 'Per-page pricing', basic: '₹8', standard: '₹12', premium: '₹15' },
-  { feature: 'Request submission', basic: true, standard: true, premium: true },
-  { feature: 'Status tracking', basic: true, standard: true, premium: true },
-  { feature: 'Admin communication', basic: true, standard: true, premium: true },
-  { feature: 'Delivery date assignment', basic: true, standard: true, premium: true },
-  { feature: 'Standard formatting', basic: true, standard: true, premium: true },
-  { feature: 'Enhanced structuring', basic: 'Optional', standard: true, premium: true },
-  { feature: 'Priority review', basic: false, standard: true, premium: true },
-  { feature: 'Dedicated coordination', basic: false, standard: false, premium: true },
-];
+import { PRICING_PLANS } from '../../utils/constants';
 
 function CellValue({ value, highlight = false }) {
   if (typeof value === 'string' && value.startsWith('₹')) {
@@ -25,7 +14,7 @@ function CellValue({ value, highlight = false }) {
     );
   }
 
-  if (value === true) {
+  if (value === true || value === 'Included') {
     return (
       <span
         className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-emerald-50 text-emerald-700"
@@ -36,7 +25,7 @@ function CellValue({ value, highlight = false }) {
     );
   }
 
-  if (value === false) {
+  if (value === false || value === 'Not Included') {
     return (
       <span
         className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-slate-400"
@@ -55,7 +44,44 @@ function CellValue({ value, highlight = false }) {
   );
 }
 
-export default function PlanComparisonTable() {
+export default function PlanComparisonTable({ plans = PRICING_PLANS }) {
+  const activePlans = Array.isArray(plans) && plans.length > 0 ? plans : PRICING_PLANS;
+
+  const comparisonRows = [
+    {
+      feature: 'Per-page pricing',
+      getValue: (plan) => `₹${plan.pricePerPage}`,
+    },
+    { feature: 'Request submission', getValue: () => true },
+    { feature: 'Status tracking', getValue: () => true },
+    { feature: 'Admin communication', getValue: () => true },
+    { feature: 'Delivery date assignment', getValue: () => true },
+    { feature: 'Standard formatting', getValue: () => true },
+    {
+      feature: 'Enhanced structuring',
+      getValue: (plan) => {
+        if (plan.comparison?.enhancedStructuring) {
+          return plan.comparison.enhancedStructuring;
+        }
+        return plan.slug === 'basic' ? 'Optional' : true;
+      },
+    },
+    {
+      feature: 'Priority review',
+      getValue: (plan) =>
+        plan.comparison?.priorityReview !== undefined
+          ? plan.comparison.priorityReview
+          : plan.slug !== 'basic',
+    },
+    {
+      feature: 'Dedicated coordination',
+      getValue: (plan) =>
+        plan.comparison?.dedicatedCoordination !== undefined
+          ? plan.comparison.dedicatedCoordination
+          : plan.slug === 'premium',
+    },
+  ];
+
   return (
     <section aria-labelledby="comparison-heading" className="space-y-8">
       <div className="mx-auto max-w-2xl text-center">
@@ -79,29 +105,37 @@ export default function PlanComparisonTable() {
             <thead>
               <tr className="border-b border-[#E6DFD3] bg-[#F3EFE8] text-xs font-semibold uppercase tracking-wider text-slate-700">
                 <th className="px-6 py-4">Features</th>
-                <th className="px-6 py-4 text-center">Basic</th>
-                <th className="bg-[#EAE3D7] px-6 py-4 text-center text-[#1E3A5F]">
-                  Standard
-                  <span className="ml-1.5 rounded-sm bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold normal-case text-emerald-700">
-                    Popular
-                  </span>
-                </th>
-                <th className="px-6 py-4 text-center">Premium</th>
+                {activePlans.map((plan) => (
+                  <th
+                    key={plan.id}
+                    className={`px-6 py-4 text-center ${
+                      plan.recommended ? 'bg-[#EAE3D7] text-[#1E3A5F]' : ''
+                    }`}
+                  >
+                    {plan.name}
+                    {plan.recommended && (
+                      <span className="ml-1.5 rounded-sm bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold normal-case text-emerald-700">
+                        Popular
+                      </span>
+                    )}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EFECE6] text-sm">
-              {COMPARISON_ROWS.map((row) => (
+              {comparisonRows.map((row) => (
                 <tr key={row.feature} className="transition-colors hover:bg-[#FAF8F5]">
                   <td className="px-6 py-4 font-medium text-slate-800">{row.feature}</td>
-                  <td className="px-6 py-4 text-center">
-                    <CellValue value={row.basic} />
-                  </td>
-                  <td className="bg-[#FAF8F5]/80 px-6 py-4 text-center">
-                    <CellValue value={row.standard} highlight />
-                  </td>
-                  <td className="px-6 py-4 text-center">
-                    <CellValue value={row.premium} />
-                  </td>
+                  {activePlans.map((plan) => (
+                    <td
+                      key={`${row.feature}-${plan.id}`}
+                      className={`px-6 py-4 text-center ${
+                        plan.recommended ? 'bg-[#FAF8F5]/80' : ''
+                      }`}
+                    >
+                      <CellValue value={row.getValue(plan)} highlight={Boolean(plan.recommended)} />
+                    </td>
+                  ))}
                 </tr>
               ))}
             </tbody>

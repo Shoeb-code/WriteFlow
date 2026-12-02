@@ -1,6 +1,6 @@
 import { WORDS_PER_PAGE } from '../../utils/constants';
 
-const INFO_ITEMS = [
+const DEFAULT_INFO_ITEMS = [
   {
     title: 'Page Definition',
     description: `One page is initially defined as approximately ${WORDS_PER_PAGE} words, and this threshold remains configurable by the admin.`,
@@ -32,7 +32,13 @@ const INFO_ITEMS = [
   },
 ];
 
-export default function AdditionalInfoSection() {
+export default function AdditionalInfoSection({ pricingInformation = null }) {
+  const items =
+    Array.isArray(pricingInformation?.guidelineCards) &&
+    pricingInformation.guidelineCards.length > 0
+      ? pricingInformation.guidelineCards
+      : DEFAULT_INFO_ITEMS;
+
   return (
     <section aria-labelledby="additional-info-heading" className="space-y-8">
       <div className="mx-auto max-w-2xl text-center">
@@ -48,13 +54,13 @@ export default function AdditionalInfoSection() {
       </div>
 
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {INFO_ITEMS.map((item, idx) => (
+        {items.map((item, idx) => (
           <div
-            key={item.title}
+            key={item.id || item.title || idx}
             className="rounded-md border border-[#DFD7CA] bg-white p-6 transition-colors hover:border-slate-400"
           >
             <span className="font-mono text-[11px] font-semibold text-[#8C7A63]">
-              0{idx + 1}
+              {String(idx + 1).padStart(2, '0')}
             </span>
             <h3 className="mt-2 font-serif text-lg font-semibold text-slate-900">{item.title}</h3>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">{item.description}</p>

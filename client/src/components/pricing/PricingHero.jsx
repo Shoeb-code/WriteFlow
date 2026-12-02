@@ -1,120 +1,100 @@
-import { CheckCircle2, FileText, Layers, MessageSquare } from 'lucide-react';
-import { WORDS_PER_PAGE } from '../../utils/constants';
+import { CheckCircle2 } from 'lucide-react';
+import { formatINR, PRICING_PLANS } from '../../utils/constants';
 
-const TRUST_ITEMS = [
-  'Transparent Per-Page Pricing',
-  'Clear Delivery Estimates',
-  'Direct Admin Communication',
+const DEFAULT_TRUST_POINTS = [
+  'Clear Per-Page Rates',
+  'No Hidden Charges',
+  'Admin Confirmed Delivery',
 ];
 
-export default function PricingHero({ standalone = true }) {
-  const HeadingTag = standalone ? 'h1' : 'h2';
+export default function PricingHero({ plans = PRICING_PLANS, hero = null }) {
+  const eyebrow = hero?.eyebrow || 'Per-Page Plans & Calculator';
+  const headline =
+    hero?.headline || 'Simple, Transparent Pricing for Every Writing Need.';
+  const description =
+    hero?.description ||
+    'Choose the right writing plan based on your requirements and budget. Our per-page pricing makes it easier to plan your project without complicated pricing structures.';
+  const estimateNote =
+    hero?.estimateNote ||
+    'All estimates include clear admin communication and confirmed delivery timelines before work begins.';
+  const samplePages = Number(hero?.samplePagesCount) || 10;
+  const trustPoints =
+    Array.isArray(hero?.trustPoints) && hero.trustPoints.length > 0
+      ? hero.trustPoints.map((t) => t.label || t)
+      : DEFAULT_TRUST_POINTS;
 
   return (
     <section
       aria-labelledby="pricing-hero-heading"
-      className={
-        standalone
-          ? 'border-b border-[#E6DFD3] bg-[#FAF8F5]'
-          : 'rounded-md border border-[#DFD7CA] bg-[#FAF8F5] p-6 sm:p-10'
-      }
+      className="relative overflow-hidden rounded-md border border-[#DFD7CA] bg-[#F3EFE8] px-6 py-12 text-center sm:px-10 sm:py-16 lg:px-16"
     >
-      <div
-        className={
-          standalone
-            ? 'mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-12 lg:px-8'
-            : 'grid grid-cols-1 items-center gap-8 lg:grid-cols-12'
-        }
-      >
-        {/* Left Copy */}
-        <div className="space-y-6 lg:col-span-7">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#7A6A56]">
-            Transparent Per-Page Pricing · Starting ₹8 / page
-          </p>
+      <div className="mx-auto max-w-3xl">
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#7A6A56]">
+          {eyebrow}
+        </p>
 
-          <HeadingTag
-            id="pricing-hero-heading"
-            className="font-serif text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl lg:text-5xl lg:leading-[1.1]"
+        <h1
+          id="pricing-hero-heading"
+          className="mt-4 font-serif text-3xl font-semibold tracking-tight text-slate-900 sm:text-5xl sm:leading-[1.12]"
+        >
+          {headline}
+        </h1>
+
+        <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-slate-600 sm:text-lg">
+          {description}
+        </p>
+
+        {/* Three Trust Highlights */}
+        <ul className="mt-8 flex flex-wrap items-center justify-center gap-3 sm:gap-5">
+          {trustPoints.map((label) => (
+            <li
+              key={label}
+              className="inline-flex items-center gap-2 rounded-sm border border-[#DFD7CA] bg-white px-4 py-2 text-xs font-semibold text-slate-800 sm:text-sm"
+            >
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#1E3A5F]" />
+              <span>{label}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      {/* Editorial Quick Plan Comparison Ribbon */}
+      <div className="mx-auto mt-10 grid max-w-3xl grid-cols-1 gap-3 border-t border-[#DFD7CA] pt-8 sm:grid-cols-3">
+        {plans.slice(0, 3).map((plan) => (
+          <div
+            key={plan.id}
+            className={`rounded-md border px-4 py-3 text-left transition-colors ${
+              plan.recommended
+                ? 'border-[#1E3A5F] bg-white shadow-xs'
+                : 'border-[#DFD7CA] bg-[#FAF8F5]'
+            }`}
           >
-            Simple, Transparent Pricing for Every Writing Need.
-          </HeadingTag>
-
-          <p className="max-w-2xl text-base leading-relaxed text-slate-600 sm:text-lg">
-            Choose the right writing plan based on your requirements and budget. Our per-page
-            pricing makes it easier to plan your project without complicated pricing structures.
-          </p>
-
-          <ul
-            aria-label="Pricing highlights"
-            className="flex flex-wrap items-center gap-x-6 gap-y-2.5 border-t border-[#E6DFD3] pt-5"
-          >
-            {TRUST_ITEMS.map((item) => (
-              <li
-                key={item}
-                className="flex items-center gap-2 text-xs font-medium text-slate-700 sm:text-sm"
-              >
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-[#1E3A5F]" />
-                <span>{item}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        {/* Right Illustration: Document & Page Management Visual */}
-        <div className="lg:col-span-5">
-          <div className="rounded-md border border-[#DFD7CA] bg-white p-6 shadow-md shadow-slate-900/5">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-md bg-[#F3EFE8] text-[#1E3A5F]">
-                  <FileText className="h-4 w-4" />
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                {plan.name}
+              </span>
+              {plan.badge && (
+                <span className="rounded-sm bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                  {plan.badge}
                 </span>
-                <div>
-                  <p className="text-xs font-semibold text-slate-900">Page-Based Estimator</p>
-                  <p className="text-[11px] text-slate-500">
-                    1 Page ≈ {WORDS_PER_PAGE} words (configurable)
-                  </p>
-                </div>
-              </div>
-              <span className="rounded-sm border border-[#DFD7CA] bg-[#FAF8F5] px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
-                INR (₹)
+              )}
+            </div>
+            <div className="mt-1.5 flex items-baseline gap-1">
+              <span className="font-serif text-2xl font-semibold text-slate-900">
+                ₹{plan.pricePerPage}
+              </span>
+              <span className="text-xs text-slate-500">/ page</span>
+              <span className="ml-auto text-[11px] font-medium text-slate-500">
+                {samplePages} pages = {formatINR(samplePages * plan.pricePerPage)}
               </span>
             </div>
-
-            <div className="mt-4 space-y-2.5">
-              {[
-                { tier: 'Basic', rate: '₹8 / page', sample: '10 pages → ₹80', active: false },
-                { tier: 'Standard', rate: '₹12 / page', sample: '10 pages → ₹120', active: true },
-                { tier: 'Premium', rate: '₹15 / page', sample: '10 pages → ₹150', active: false },
-              ].map((row) => (
-                <div
-                  key={row.tier}
-                  className={`flex items-center justify-between rounded-sm border px-4 py-3 text-xs ${
-                    row.active
-                      ? 'border-[#1E3A5F] bg-[#F3EFE8]/70'
-                      : 'border-slate-100 bg-[#FAF8F5]'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <Layers
-                      className={`h-4 w-4 ${row.active ? 'text-[#1E3A5F]' : 'text-slate-400'}`}
-                    />
-                    <div>
-                      <span className="font-semibold text-slate-900">{row.tier}</span>
-                      <span className="ml-2 text-slate-500">{row.rate}</span>
-                    </div>
-                  </div>
-                  <span className="font-mono font-semibold text-slate-900">{row.sample}</span>
-                </div>
-              ))}
-            </div>
-
-            <div className="mt-4 flex items-center gap-2 rounded-sm border border-[#E6DFD3] bg-[#FAF8F5] px-3.5 py-2.5 text-[11px] text-slate-600">
-              <MessageSquare className="h-3.5 w-3.5 shrink-0 text-[#1E3A5F]" />
-              <span>Final payable amount &amp; delivery date confirmed by admin review.</span>
-            </div>
           </div>
-        </div>
+        ))}
       </div>
+
+      {estimateNote && (
+        <p className="mt-5 text-xs text-slate-500">{estimateNote}</p>
+      )}
     </section>
   );
 }

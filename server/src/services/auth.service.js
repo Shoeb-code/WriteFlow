@@ -96,24 +96,44 @@ export async function ensureSeededAdmin() {
     return null;
   }
 
-  const existing = await User.findOne({ email: adminEmail });
+  const existing = await User.findOne({ email: adminEmail }).select('+password');
   if (existing) {
+    let changed = false;
+
     if (existing.role !== USER_ROLES.ADMIN) {
       existing.role = USER_ROLES.ADMIN;
-      await existing.save();
+      changed = true;
     }
-    return existing;
+
+    if (!existing.isActive) {
+      existing.isActive = true;
+      changed = true;
+    }
+
+    const passwordMatches = await existing.comparePassword(adminPassword);
+    if (!passwordMatches) {
+      existing.password = adminPassword; // hashed in pre-save hook via bcrypt
+      changed = true;
+    }
+
+    if (changed) {
+      await existing.save();
+      console.log(`Updated existing account to admin: ${existing.email}`);
+      return { user: existing.toJSON(), action: 'updated' };
+    }
+
+    return { user: existing.toJSON(), action: 'unchanged' };
   }
 
   const admin = await User.create({
     name: adminName,
     email: adminEmail,
-    password: adminPassword,
+    password: adminPassword, // hashed in pre-save hook via bcrypt
     phone: '+10000000000',
     role: USER_ROLES.ADMIN,
     isActive: true,
   });
 
-  console.log(`Seeded default admin account: ${admin.email}`);
-  return admin;
+  console.log(`Created admin account: ${admin.email}`);
+  return { user: admin.toJSON(), action: 'created' };
 }

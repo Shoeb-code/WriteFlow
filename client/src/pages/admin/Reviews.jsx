@@ -19,6 +19,7 @@ import { formatDate, formatDateTime } from '../../utils/formatDate';
 import Loader from '../../components/common/Loader';
 import Modal from '../../components/common/Modal';
 import Button from '../../components/common/Button';
+import PageHeader from '../../components/admin/common/PageHeader';
 import StarRatingDisplay from '../../components/reviews/StarRatingDisplay';
 
 const STATUS_BADGE = {
@@ -169,25 +170,22 @@ export default function AdminReviews() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:flex-row sm:items-center">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900">Reviews &amp; Ratings Moderation</h2>
-          <p className="mt-1 text-sm text-slate-500">
-            Approve genuine client reviews before they appear publicly. Client phone numbers are
-            visible only to administrators.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setShowDemo((prev) => !prev)}
-          className="self-start rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 sm:self-auto"
-        >
-          {showDemo
-            ? `Hide Sample Demo Reviews (${demoReviews.length})`
-            : `View Sample Demo Reviews (${demoReviews.length})`}
-        </button>
-      </div>
+      <PageHeader
+        eyebrow="Reputation Management"
+        title="Reviews & Ratings Moderation"
+        description="Approve genuine client reviews before they appear publicly. Client phone numbers remain visible only to administrators."
+        actions={
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setShowDemo((prev) => !prev)}
+          >
+            {showDemo
+              ? `Hide Sample Demo Reviews (${demoReviews.length})`
+              : `View Sample Demo Reviews (${demoReviews.length})`}
+          </Button>
+        }
+      />
 
       {/* 5 Summary Stat Cards */}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">

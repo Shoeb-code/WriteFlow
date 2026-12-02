@@ -1,7 +1,14 @@
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { AlertCircle, Eye } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
-import { calculateQuote, estimateDeliveryTimeline } from '../../utils/constants';
+import { pricingService } from '../../services/pricingService';
+import {
+  calculateQuote,
+  normalizePricingPlans,
+  normalizeTimelineRows,
+  PRICING_PLANS,
+} from '../../utils/constants';
 import Navbar from '../../components/homepage/Navbar';
 import Footer from '../../components/homepage/Footer';
 import PricingHero from '../../components/pricing/PricingHero';
@@ -13,167 +20,214 @@ import HowPricingWorks from '../../components/pricing/HowPricingWorks';
 import AdditionalInfoSection from '../../components/pricing/AdditionalInfoSection';
 import PricingFAQ from '../../components/pricing/PricingFAQ';
 import PricingCTA from '../../components/pricing/PricingCTA';
+import Loader from '../../components/common/Loader';
 
 export default function Pricing({ standalone = false }) {
-  const { isAuthenticated, isAdmin } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const { isAuthenticated, isAdmin } = useAuth();
+  const calculatorSectionRef = useRef(null);
 
-  const [pricingPlan, setPricingPlan] = useState('Standard');
+  const previewDraft = searchParams.get('preview') === 'draft';
+
+  const [loading, setLoading] = useState(true);
+  const [previewError, setPreviewError] = useState('');
+  const [plans, setPlans] = useState(PRICING_PLANS);
+  const [content, setContent] = useState({
+    hero: null,
+    deliveryTimeline: null,
+    pricingInformation: null,
+    faqs: null,
+  });
+  const [isDraftPreview, setIsDraftPreview] = useState(false);
+
+  const [selectedPlanId, setSelectedPlanId] = useState('Standard');
   const [pages, setPages] = useState(10);
-  const [preferredDeliveryDate, setPreferredDeliveryDate] = useState(
-    () => estimateDeliveryTimeline(10).estimatedDateIso || ''
-  );
 
   useEffect(() => {
-    if (standalone) {
-      document.title = 'WriteFlow Pricing – Simple Per-Page Writing Plans';
-      const metaDesc = document.querySelector('meta[name="description"]');
-      if (metaDesc) {
-        metaDesc.setAttribute(
-          'content',
-          'Explore transparent per-page writing plans starting at ₹8 per page.'
-        );
-      }
-      window.scrollTo({ top: 0 });
-    }
-  }, [standalone]);
+    document.title = 'Pricing – WriteFlow Editorial Writing Services';
+  }, []);
 
-  const handleProceedWithQuote = (quoteInput) => {
-    const activeQuote = quoteInput || calculateQuote({ pricingPlan, pages });
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setPreviewError('');
 
-    const selectedQuote = {
+    pricingService
+      .getPublicPricing({ previewDraft })
+      .then((res) => {
+        if (!active) return;
+        const normalizedPlans = normalizePricingPlans(res?.plans || []);
+        setPlans(normalizedPlans);
+        setContent(res?.content || {});
+        setIsDraftPreview(Boolean(res?.isDraftPreview));
+
+        if (normalizedPlans.length > 0) {
+          const stillExists = normalizedPlans.some((p) => p.id === selectedPlanId);
+          if (!stillExists) {
+            const preferred = normalizedPlans.find((p) => p.recommended) || normalizedPlans[0];
+            setSelectedPlanId(preferred.id);
+          }
+        }
+      })
+      .catch((error) => {
+        if (!active) return;
+        if (previewDraft) {
+          setPreviewError(
+            error.message || 'Sign in as an administrator to preview unpublished draft pricing.'
+          );
+          // Fallback cleanly to live published pricing
+          pricingService
+            .getPublicPricing({ previewDraft: false })
+            .then((pubRes) => {
+              if (!active) return;
+              setPlans(normalizePricingPlans(pubRes?.plans || []));
+              setContent(pubRes?.content || {});
+              setIsDraftPreview(false);
+            })
+            .catch(() => {});
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewDraft]);
+
+  const timelineRows = useMemo(
+    () => normalizeTimelineRows(content?.deliveryTimeline),
+    [content?.deliveryTimeline]
+  );
+
+  const persistPendingQuoteAndNavigate = (quoteInput = null) => {
+    const activeQuote =
+      quoteInput ||
+      calculateQuote({
+        pricingPlan: selectedPlanId,
+        pages,
+        plans,
+        timeline: content?.deliveryTimeline,
+      });
+
+    const payload = {
       pricingPlan: activeQuote.plan.id,
-      pricePerPage: activeQuote.plan.pricePerPage,
       pages: activeQuote.pages,
       wordCount: activeQuote.wordCount,
-      preferredDeliveryDate:
-        preferredDeliveryDate || activeQuote.deliveryEstimate?.estimatedDateIso || '',
+      estimatedPrice: activeQuote.total,
+      preferredDeliveryDate: activeQuote.deliveryEstimate?.estimatedDateIso || '',
     };
 
-    sessionStorage.setItem('writeflow_pending_quote', JSON.stringify(selectedQuote));
+    try {
+      sessionStorage.setItem('writeflow_pending_quote', JSON.stringify(payload));
+    } catch {
+      // Ignore storage failures
+    }
 
     if (isAuthenticated && !isAdmin) {
-      navigate('/client/requests/new', { state: { quote: selectedQuote } });
-    } else if (isAuthenticated && isAdmin) {
+      navigate('/client/requests/new', { state: { quote: payload } });
+      return;
+    }
+
+    if (isAdmin) {
       navigate('/admin/requests');
+      return;
+    }
+
+    navigate('/register', { state: { quote: payload } });
+  };
+
+  const handleSelectPlanFromCard = (plan) => {
+    setSelectedPlanId(plan.id);
+    const quote = calculateQuote({
+      pricingPlan: plan.id,
+      pages,
+      plans,
+      timeline: content?.deliveryTimeline,
+    });
+    if (standalone) {
+      calculatorSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } else {
-      navigate('/register', {
-        state: { redirectTo: '/client/requests/new', quote: selectedQuote },
-      });
+      persistPendingQuoteAndNavigate(quote);
     }
   };
 
-  const handleChoosePlanFromCard = (plan) => {
-    setPricingPlan(plan.id);
-    const quote = calculateQuote({ pricingPlan: plan.id, pages });
-    handleProceedWithQuote(quote);
-  };
-
-  const sections = (
+  const pageContent = (
     <div className="space-y-16 sm:space-y-20">
-      {/* Pricing Plans */}
-      <section aria-labelledby="plans-heading" className="space-y-8">
-        <div className="mx-auto max-w-2xl text-center">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#7A6A56]">
-            Pricing Plans
-          </p>
-          <h2
-            id="plans-heading"
-            className="mt-3 font-serif text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl"
-          >
-            Choose the Plan That Fits Your Project
-          </h2>
-          <p className="mt-2 text-sm text-slate-600 sm:text-base">
-            Three straightforward per-page tiers designed for academic, editorial, technical, and
-            business writing needs.
-          </p>
-        </div>
+      <PricingHero plans={plans} hero={content?.hero} />
 
-        <PricingPlanCards
-          selectedPlan={pricingPlan}
-          onSelectPlan={setPricingPlan}
-          onPlanCta={handleChoosePlanFromCard}
-        />
-      </section>
+      <PricingPlanCards
+        plans={plans}
+        selectedPlanId={selectedPlanId}
+        onSelectPlan={handleSelectPlanFromCard}
+      />
 
-      {/* Interactive Price Calculator */}
-      <section
-        id="pricing-calculator"
-        aria-labelledby="calculator-heading"
-        className="scroll-mt-24 space-y-8"
-      >
-        <div className="mx-auto max-w-2xl text-center">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#7A6A56]">
-            Price Calculator
-          </p>
-          <h2
-            id="calculator-heading"
-            className="mt-3 font-serif text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl"
-          >
-            Estimate Your Project Cost &amp; Timeline
-          </h2>
-          <p className="mt-2 text-sm text-slate-600 sm:text-base">
-            Select a plan and enter your page count to see your estimated total in INR immediately.
-          </p>
-        </div>
-
+      <div ref={calculatorSectionRef} className="scroll-mt-24">
         <QuoteCalculator
-          pricingPlan={pricingPlan}
-          onPlanChange={setPricingPlan}
+          plans={plans}
+          timeline={content?.deliveryTimeline}
+          pricingInformation={content?.pricingInformation}
+          selectedPlanId={selectedPlanId}
+          onSelectPlan={setSelectedPlanId}
           pages={pages}
-          onPagesChange={(nextPages) => {
-            setPages(nextPages);
-            const nextEst = estimateDeliveryTimeline(nextPages).estimatedDateIso;
-            if (nextEst) setPreferredDeliveryDate(nextEst);
-          }}
-          preferredDeliveryDate={preferredDeliveryDate}
-          onDateChange={setPreferredDeliveryDate}
-          onProceed={handleProceedWithQuote}
-          proceedLabel={
-            isAuthenticated
-              ? isAdmin
-                ? 'Go to Admin Requests'
-                : 'Continue with This Estimate'
-              : 'Get Started with This Estimate'
-          }
+          onChangePages={setPages}
+          onProceed={persistPendingQuoteAndNavigate}
         />
-      </section>
+      </div>
 
-      {/* Delivery Timeline */}
-      <DeliveryTimelineSection />
+      <DeliveryTimelineSection timeline={timelineRows} />
 
-      {/* Plan Comparison */}
-      <PlanComparisonTable />
+      <PlanComparisonTable plans={plans} />
 
-      {/* How Pricing Works */}
-      <HowPricingWorks />
+      <HowPricingWorks plans={plans} pricingInformation={content?.pricingInformation} />
 
-      {/* Things You Should Know Before Ordering */}
-      <AdditionalInfoSection />
+      <AdditionalInfoSection pricingInformation={content?.pricingInformation} />
 
-      {/* FAQ */}
-      <PricingFAQ />
+      <PricingFAQ faqs={content?.faqs} />
 
-      {/* Final CTA */}
-      <PricingCTA onStartRequest={() => handleProceedWithQuote()} />
+      <PricingCTA onStartRequest={() => persistPendingQuoteAndNavigate()} />
     </div>
   );
 
   if (!standalone) {
-    return (
-      <div className="space-y-12">
-        <PricingHero standalone={false} />
-        {sections}
-      </div>
-    );
+    return loading ? <Loader label="Loading latest pricing..." /> : pageContent;
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] text-slate-900 antialiased">
+    <div className="min-h-screen bg-[#FAF8F5] text-slate-900 selection:bg-slate-900 selection:text-white">
       <Navbar />
-      <main>
-        <PricingHero standalone />
-        <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8">{sections}</div>
+
+      {isDraftPreview && (
+        <div className="border-b border-amber-300 bg-amber-50 px-4 py-3 text-amber-950">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 text-xs font-medium">
+            <span className="inline-flex items-center gap-2 font-semibold">
+              <Eye className="h-4 w-4 text-amber-700" />
+              Draft Preview Mode — Showing unpublished CMS changes visible only to administrators.
+            </span>
+            <Link
+              to="/admin/pricing"
+              className="rounded border border-amber-400 bg-white px-3 py-1 font-semibold text-amber-900 hover:bg-amber-100"
+            >
+              Return to Pricing CMS
+            </Link>
+          </div>
+        </div>
+      )}
+
+      {previewError && (
+        <div className="border-b border-rose-200 bg-rose-50 px-4 py-3 text-rose-900">
+          <div className="mx-auto flex max-w-6xl items-center gap-2 text-xs font-medium">
+            <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
+            <span>{previewError}</span>
+          </div>
+        </div>
+      )}
+
+      <main className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
+        {loading ? <Loader label="Loading pricing plans & calculator..." /> : pageContent}
       </main>
       <Footer />
     </div>

@@ -3,6 +3,7 @@ import dotenv from 'dotenv';
 import app from './app.js';
 import connectDB from './config/db.js';
 import { ensureSeededAdmin } from './services/auth.service.js';
+import { ensureDefaultPricing } from './services/pricing.service.js';
 
 dotenv.config();
 
@@ -17,6 +18,7 @@ async function startServer() {
   try {
     await connectDB();
     await ensureSeededAdmin();
+    await ensureDefaultPricing();
 
     const server = http.createServer(app);
 

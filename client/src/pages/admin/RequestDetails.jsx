@@ -21,8 +21,11 @@ import {
   XCircle,
 } from 'lucide-react';
 import { requestService } from '../../services/requestService';
+import { pricingService } from '../../services/pricingService';
 import {
+  buildRequestPricingOptions,
   formatINR,
+  normalizePricingPlans,
   REQUEST_PRICING_OPTIONS,
   REQUEST_STATUSES,
   resolveAttachmentUrl,
@@ -68,6 +71,21 @@ export default function AdminRequestDetails() {
   const [selectedPlan, setSelectedPlan] = useState('Standard');
   const [pricingNote, setPricingNote] = useState('');
   const [updatingPricing, setUpdatingPricing] = useState(false);
+  const [pricingOptions, setPricingOptions] = useState(REQUEST_PRICING_OPTIONS);
+
+  useEffect(() => {
+    let active = true;
+    pricingService
+      .getPublicPlans()
+      .then((res) => {
+        if (!active || !res?.plans?.length) return;
+        setPricingOptions(buildRequestPricingOptions(normalizePricingPlans(res.plans)));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const [adminNotes, setAdminNotes] = useState('');
   const [savingNotes, setSavingNotes] = useState(false);
@@ -744,11 +762,15 @@ export default function AdminRequestDetails() {
                 onChange={(e) => setSelectedPlan(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
               >
-                {REQUEST_PRICING_OPTIONS.map((opt) => (
+                {pricingOptions.map((opt) => (
                   <option key={opt.id} value={opt.id}>
                     {opt.label}
                   </option>
                 ))}
+                {selectedPlan &&
+                  !pricingOptions.some((opt) => opt.id === selectedPlan) && (
+                    <option value={selectedPlan}>{selectedPlan} (Legacy / Archived)</option>
+                  )}
               </select>
             </div>
 

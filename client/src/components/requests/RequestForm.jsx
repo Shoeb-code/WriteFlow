@@ -1,12 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Check, FileUp, IndianRupee, Paperclip, Trash2 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
+import { pricingService } from '../../services/pricingService';
 import Button from '../common/Button';
 import Input from '../common/Input';
 import {
   calculateQuote,
   formatINR,
+  normalizePricingPlans,
   PRICING_PLANS,
   WORDS_PER_PAGE,
   WRITING_CATEGORIES,
@@ -16,6 +18,26 @@ import { formatFileSize } from '../../utils/formatDate';
 export default function RequestForm({ onSubmit, isSubmitting = false, initialQuote = null }) {
   const { user } = useAuth();
   const [selectedFiles, setSelectedFiles] = useState([]);
+  const [livePlans, setLivePlans] = useState(PRICING_PLANS);
+  const [liveTimeline, setLiveTimeline] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    pricingService
+      .getPublicPricing()
+      .then((res) => {
+        if (!active) return;
+        const normalized = normalizePricingPlans(res?.plans || []);
+        if (normalized.length > 0) {
+          setLivePlans(normalized);
+          setLiveTimeline(res?.content?.deliveryTimeline || null);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const minDate = new Date().toISOString().split('T')[0];
 
@@ -49,8 +71,8 @@ export default function RequestForm({ onSubmit, isSubmitting = false, initialQuo
   const liveQuote = calculateQuote({
     pricingPlan: watchedPlan,
     pages: watchedPages,
-    category: watchedCategory,
-    preferredDeliveryDate: watchedDate,
+    plans: livePlans,
+    timeline: liveTimeline,
   });
 
   const handlePagesChange = (e) => {
@@ -109,7 +131,7 @@ export default function RequestForm({ onSubmit, isSubmitting = false, initialQuo
           Select Pricing Plan <span className="text-rose-500">*</span>
         </label>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {PRICING_PLANS.map((plan) => {
+          {livePlans.map((plan) => {
             const active = watchedPlan === plan.id;
             return (
               <button

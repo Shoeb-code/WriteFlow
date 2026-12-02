@@ -1,196 +1,179 @@
-import { useState } from 'react';
-import {
-  AlertCircle,
-  ArrowRight,
-  Calendar,
-  FileText,
-  Info,
-  Layers,
-  Minus,
-  Plus,
-} from 'lucide-react';
+import { ArrowRight, Calculator, CalendarClock, Check, FileText, Info } from 'lucide-react';
 import {
   calculateQuote,
   formatINR,
   PRICING_PLANS,
   WORDS_PER_PAGE,
 } from '../../utils/constants';
-import Button from '../common/Button';
-
-const PAGE_PRESETS = [5, 10, 15, 20, 30];
 
 export default function QuoteCalculator({
-  pricingPlan,
-  onPlanChange,
+  plans = PRICING_PLANS,
+  timeline = null,
+  pricingInformation = null,
+  selectedPlanId,
+  onSelectPlan,
   pages,
-  onPagesChange,
-  preferredDeliveryDate,
-  onDateChange,
+  onChangePages,
   onProceed,
-  proceedLabel = 'Proceed to Writing Request',
 }) {
-  const [rawInput, setRawInput] = useState(String(pages || 10));
-  const [validationError, setValidationError] = useState('');
-
-  const displayValue =
-    Number(rawInput) === Number(pages) && rawInput !== '' ? rawInput : String(pages);
-
-  const safePages = Number.isInteger(Number(pages)) && Number(pages) >= 1 ? Number(pages) : 1;
   const quote = calculateQuote({
-    pricingPlan,
-    pages: safePages,
+    pricingPlan: selectedPlanId,
+    pages,
+    plans,
+    timeline,
   });
 
-  const minDate = new Date().toISOString().split('T')[0];
-
-  const validateAndApplyPages = (nextValue) => {
-    setRawInput(nextValue);
-
-    if (nextValue.trim() === '') {
-      setValidationError('Please enter a positive whole number of pages (at least 1).');
+  const handlePagesInput = (rawValue) => {
+    if (rawValue === '') {
+      onChangePages('');
       return;
     }
-
-    const parsed = Number(nextValue);
-    if (!Number.isInteger(parsed) || parsed < 1) {
-      setValidationError('Number of pages must be a positive whole integer (1 or more).');
-      return;
-    }
-
-    if (parsed > 2000) {
-      setValidationError(
-        'Maximum single estimate is 2,000 pages. Contact admin for larger orders.'
-      );
-      onPagesChange(2000);
-      setRawInput('2000');
-      return;
-    }
-
-    setValidationError('');
-    onPagesChange(parsed);
+    const parsed = parseInt(rawValue, 10);
+    if (Number.isNaN(parsed)) return;
+    onChangePages(Math.max(1, Math.min(2000, parsed)));
   };
 
-  const stepPages = (delta) => {
-    const next = Math.max(1, Math.min(2000, safePages + delta));
-    setValidationError('');
-    setRawInput(String(next));
-    onPagesChange(next);
+  const handleSliderChange = (e) => {
+    onChangePages(Math.max(1, Number(e.target.value) || 1));
   };
 
-  const applyPreset = (preset) => {
-    setValidationError('');
-    setRawInput(String(preset));
-    onPagesChange(preset);
-  };
+  const displayPages = quote.pages;
+  const sliderMax = Math.max(100, displayPages);
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-      {/* Left: Interactive Controls */}
-      <div className="space-y-6 rounded-md border border-[#DFD7CA] bg-white p-6 shadow-xs sm:p-8 lg:col-span-7">
-        <div>
-          <h3 className="font-serif text-xl font-semibold text-slate-900">
-            Interactive Price Calculator
-          </h3>
-          <p className="mt-1 text-sm text-slate-600">
-            Select your plan, enter the number of pages, and pick a preferred delivery date.
+    <section
+      id="pricing-calculator"
+      aria-labelledby="calculator-heading"
+      className="overflow-hidden rounded-md border border-[#DFD7CA] bg-white shadow-xs"
+    >
+      {/* Header Banner */}
+      <div className="border-b border-[#E6DFD3] bg-[#F3EFE8] px-6 py-6 sm:px-8">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#7A6A56]">
+              <Calculator className="h-4 w-4" />
+              Interactive Estimator
+            </div>
+            <h2
+              id="calculator-heading"
+              className="mt-1.5 font-serif text-2xl font-semibold text-slate-900 sm:text-3xl"
+            >
+              Interactive Page Pricing Calculator
+            </h2>
+          </div>
+          <p className="max-w-md text-xs leading-relaxed text-slate-600 sm:text-sm">
+            {pricingInformation?.calculatorHelperText ||
+              `All page counts map to ~${WORDS_PER_PAGE} words per page. Select a plan and enter your page count to see an instant estimate.`}
           </p>
         </div>
+      </div>
 
-        {/* 1. Select Pricing Plan */}
-        <div className="space-y-2.5">
-          <span className="block text-sm font-semibold text-slate-800">
-            1. Select Pricing Plan
-          </span>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            {PRICING_PLANS.map((plan) => {
-              const active = pricingPlan === plan.id;
-              return (
-                <button
-                  key={plan.id}
-                  type="button"
-                  onClick={() => onPlanChange(plan.id)}
-                  className={`flex flex-col items-start rounded-md border p-3.5 text-left transition-all ${
-                    active
-                      ? 'border-[#1E3A5F] bg-[#F3EFE8]/80 ring-1 ring-[#1E3A5F]'
-                      : 'border-[#DFD7CA] bg-white hover:border-slate-400 hover:bg-[#FAF8F5]'
-                  }`}
-                >
-                  <div className="flex w-full items-center justify-between gap-2">
-                    <span className="text-sm font-bold text-slate-900">{plan.name}</span>
-                    {plan.badge && (
-                      <span className="rounded-sm bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
-                        Popular
-                      </span>
-                    )}
-                  </div>
-                  <span className="mt-1 font-serif text-lg font-semibold text-[#1E3A5F]">
-                    ₹{plan.pricePerPage}
-                    <span className="font-sans text-xs font-normal text-slate-500"> / page</span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* 2. Enter Number of Pages */}
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label htmlFor="calc-pages" className="text-sm font-semibold text-slate-800">
-              2. Enter Number of Pages
+      <div className="grid grid-cols-1 divide-y divide-[#EFECE6] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+        {/* Left Controls */}
+        <div className="space-y-8 p-6 sm:p-8 lg:col-span-7">
+          {/* 1. Plan Selection */}
+          <div className="space-y-3">
+            <label className="block text-sm font-semibold text-slate-800">
+              1. Select Your Pricing Plan
             </label>
-            <span className="rounded-sm border border-[#E6DFD3] bg-[#FAF8F5] px-2.5 py-0.5 text-xs font-medium text-slate-700">
-              ≈ {quote.wordCount.toLocaleString()} words ({WORDS_PER_PAGE} words/page)
-            </span>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {plans.map((plan) => {
+                const active = quote.plan.id === plan.id;
+                return (
+                  <button
+                    key={plan.id}
+                    type="button"
+                    onClick={() => onSelectPlan(plan.id)}
+                    className={`flex cursor-pointer flex-col justify-between rounded-md border p-4 text-left transition-all ${
+                      active
+                        ? 'border-[#1E3A5F] bg-[#F3EFE8] ring-1 ring-[#1E3A5F]'
+                        : 'border-[#DFD7CA] bg-white hover:border-slate-400'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-serif text-base font-semibold text-slate-900">
+                        {plan.name}
+                      </span>
+                      <span
+                        className={`flex h-5 w-5 items-center justify-center rounded-full border ${
+                          active
+                            ? 'border-[#1E3A5F] bg-[#1E3A5F] text-white'
+                            : 'border-slate-300 text-transparent'
+                        }`}
+                      >
+                        <Check className="h-3 w-3" />
+                      </span>
+                    </div>
+                    <p className="mt-2 font-serif text-xl font-semibold text-slate-900">
+                      ₹{plan.pricePerPage}
+                      <span className="font-sans text-xs font-normal text-slate-500"> / page</span>
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="inline-flex items-center rounded-md border border-[#CFC5B4] bg-white">
-              <button
-                type="button"
-                onClick={() => stepPages(-1)}
-                disabled={safePages <= 1}
-                className="p-3 text-slate-600 transition-colors hover:bg-[#FAF8F5] disabled:cursor-not-allowed disabled:opacity-40"
-                aria-label="Decrease pages"
-              >
-                <Minus className="h-4 w-4" />
-              </button>
-              <input
-                id="calc-pages"
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={2000}
-                step={1}
-                value={rawInput === '' ? '' : displayValue}
-                onChange={(e) => validateAndApplyPages(e.target.value)}
-                onBlur={() => {
-                  if (validationError) {
-                    setRawInput(String(safePages));
-                    setValidationError('');
-                  }
-                }}
-                className="w-24 border-x border-[#E6DFD3] py-2.5 text-center text-base font-bold text-slate-900 focus:outline-none"
-                aria-invalid={Boolean(validationError)}
-              />
-              <button
-                type="button"
-                onClick={() => stepPages(1)}
-                className="p-3 text-slate-600 transition-colors hover:bg-[#FAF8F5]"
-                aria-label="Increase pages"
-              >
-                <Plus className="h-4 w-4" />
-              </button>
+          {/* 2. Page Count Input + Slider */}
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor="calc-page-count" className="text-sm font-semibold text-slate-800">
+                2. Enter Number of Pages
+              </label>
+              <span className="rounded-sm bg-[#FAF8F5] px-2.5 py-1 text-xs font-medium text-slate-600">
+                ~{quote.wordCount.toLocaleString('en-IN')} words ({WORDS_PER_PAGE} words/page)
+              </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              {PAGE_PRESETS.map((preset) => (
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+              <div className="relative w-full sm:w-44">
+                <input
+                  id="calc-page-count"
+                  type="number"
+                  min={1}
+                  max={2000}
+                  value={pages}
+                  onChange={(e) => handlePagesInput(e.target.value)}
+                  onBlur={() => {
+                    if (pages === '' || Number(pages) < 1) onChangePages(1);
+                  }}
+                  aria-label="Number of pages"
+                  className="w-full rounded-md border border-[#CFC5B4] bg-white px-4 py-2.5 pr-16 text-base font-semibold text-slate-900 focus:border-[#1E3A5F] focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/15"
+                />
+                <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-medium text-slate-400">
+                  pages
+                </span>
+              </div>
+
+              <div className="flex-1 space-y-1.5">
+                <input
+                  type="range"
+                  min={1}
+                  max={sliderMax}
+                  value={displayPages}
+                  onChange={handleSliderChange}
+                  aria-label="Pages slider"
+                  className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-[#E6DFD3] accent-[#1E3A5F]"
+                />
+                <div className="flex justify-between text-[11px] text-slate-400">
+                  <span>1 page</span>
+                  <span>25 pages</span>
+                  <span>50 pages</span>
+                  <span>100+ pages</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Quick Page Presets */}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-medium text-slate-500">Quick presets:</span>
+              {[5, 10, 15, 25, 40].map((preset) => (
                 <button
                   key={preset}
                   type="button"
-                  onClick={() => applyPreset(preset)}
-                  className={`rounded-md border px-3 py-2 text-xs font-medium transition-colors ${
-                    safePages === preset && !validationError
+                  onClick={() => onChangePages(preset)}
+                  className={`cursor-pointer rounded-sm border px-2.5 py-1 text-xs font-medium transition-colors ${
+                    displayPages === preset
                       ? 'border-[#1E3A5F] bg-[#1E3A5F] text-white'
                       : 'border-[#DFD7CA] bg-[#FAF8F5] text-slate-700 hover:border-slate-400'
                   }`}
@@ -201,116 +184,100 @@ export default function QuoteCalculator({
             </div>
           </div>
 
-          {validationError && (
-            <p className="flex items-center gap-1.5 text-xs font-medium text-rose-600" role="alert">
-              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-              {validationError}
+          {/* Disclaimer */}
+          <div className="flex items-start gap-2.5 rounded-md border border-amber-200/80 bg-amber-50/70 p-4 text-xs leading-relaxed text-amber-950">
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+            <p>
+              <span className="font-semibold">
+                {pricingInformation?.estimateNoticeTitle || 'Estimate Notice'}:
+              </span>{' '}
+              {pricingInformation?.estimateNoticeBody ||
+                'The displayed calculator amount is an estimate. Final pricing and delivery timeline are confirmed by the admin based on your specific requirements.'}
             </p>
-          )}
+          </div>
         </div>
 
-        {/* 3. Preferred Delivery Date */}
-        {onDateChange && (
-          <div className="space-y-2 border-t border-[#E6DFD3] pt-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label htmlFor="calc-delivery-date" className="text-sm font-semibold text-slate-800">
-                3. Preferred Delivery Date
-              </label>
-              <span className="text-xs text-slate-500">
-                Indicative: {quote.deliveryEstimate.estimate}
+        {/* Right Live Output Panel */}
+        <div className="flex flex-col justify-between bg-[#132238] p-6 text-white sm:p-8 lg:col-span-5">
+          <div className="space-y-6">
+            <div className="flex items-center justify-between border-b border-slate-700/80 pb-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#C7B8A1]">
+                  Live Estimate Summary
+                </p>
+                <p className="mt-1 font-serif text-lg font-medium text-white">
+                  {quote.plan.name} Plan
+                </p>
+              </div>
+              <span className="rounded-sm bg-white/10 px-3 py-1 text-xs font-semibold text-white">
+                ₹{quote.plan.pricePerPage} / page
               </span>
             </div>
-            <input
-              id="calc-delivery-date"
-              type="date"
-              min={minDate}
-              value={preferredDeliveryDate || ''}
-              onChange={(e) => onDateChange(e.target.value)}
-              className="block w-full rounded-md border border-[#CFC5B4] bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#1E3A5F] focus:outline-none sm:max-w-xs"
-            />
-          </div>
-        )}
-      </div>
 
-      {/* Right: Prominent Live Estimate Summary */}
-      <div className="flex flex-col justify-between rounded-md border border-[#1E293B] bg-[#132238] p-6 text-white shadow-lg sm:p-8 lg:col-span-5">
-        <div>
-          <div className="flex items-center justify-between border-b border-slate-700/80 pb-4">
-            <span className="text-xs font-semibold uppercase tracking-[0.18em] text-[#C7B8A1]">
-              Estimated Summary
-            </span>
-            <span className="rounded-sm border border-slate-600 bg-slate-800/80 px-3 py-1 text-xs font-medium text-slate-200">
-              {quote.plan.name} Plan
-            </span>
-          </div>
+            <dl className="space-y-3 text-sm">
+              <div className="flex items-center justify-between text-slate-300">
+                <dt className="flex items-center gap-2">
+                  <FileText className="h-4 w-4 text-[#C7B8A1]" />
+                  Page Count
+                </dt>
+                <dd className="font-semibold text-white">
+                  {displayPages} {displayPages === 1 ? 'page' : 'pages'}
+                </dd>
+              </div>
 
-          <div className="mt-6 rounded-md border border-slate-700 bg-slate-900/60 p-5">
-            <p className="text-xs font-medium text-slate-400">Estimated Total Price</p>
-            <div className="mt-1.5 flex items-baseline justify-between gap-2">
-              <span
-                data-testid="calculator-total"
-                className="font-serif text-4xl font-semibold tracking-tight text-white sm:text-5xl"
-              >
-                {formatINR(quote.total)}
-              </span>
-              <span className="text-xs font-medium text-slate-300">
-                {quote.pages} {quote.pages === 1 ? 'page' : 'pages'} × ₹{quote.plan.pricePerPage}
-              </span>
+              <div className="flex items-center justify-between text-slate-300">
+                <dt>Estimated Words</dt>
+                <dd className="font-medium text-slate-100">
+                  ~{quote.wordCount.toLocaleString('en-IN')} words
+                </dd>
+              </div>
+
+              <div className="flex items-center justify-between text-slate-300">
+                <dt>Calculation</dt>
+                <dd className="font-mono text-xs text-slate-200">
+                  {displayPages} × ₹{quote.plan.pricePerPage}
+                </dd>
+              </div>
+
+              <div className="flex items-start justify-between gap-2 text-slate-300">
+                <dt className="flex items-center gap-2">
+                  <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-[#C7B8A1]" />
+                  Est. Delivery
+                </dt>
+                <dd className="text-right font-medium text-slate-100">
+                  {quote.deliveryEstimate.estimatedDateLabel}
+                </dd>
+              </div>
+            </dl>
+
+            <div className="border-t border-slate-700/80 pt-5">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#C7B8A1]">
+                Estimated Total Price
+              </p>
+              <div className="mt-1 flex items-baseline gap-2">
+                <span className="font-serif text-4xl font-semibold text-white">
+                  {formatINR(quote.total)}
+                </span>
+                <span className="text-xs text-slate-300">INR (est.)</span>
+              </div>
+              <p className="mt-2 text-xs text-slate-300">
+                Final payable price will be reviewed and confirmed by the admin.
+              </p>
             </div>
           </div>
 
-          <dl className="mt-6 space-y-3.5 text-sm">
-            <div className="flex items-center justify-between gap-3 text-slate-300">
-              <dt className="flex items-center gap-2 text-slate-400">
-                <Layers className="h-4 w-4" />
-                Selected Plan
-              </dt>
-              <dd className="font-semibold text-white">
-                {quote.plan.name} (₹{quote.plan.pricePerPage}/page)
-              </dd>
-            </div>
-
-            <div className="flex items-center justify-between gap-3 text-slate-300">
-              <dt className="flex items-center gap-2 text-slate-400">
-                <FileText className="h-4 w-4" />
-                Estimated Word Count
-              </dt>
-              <dd className="font-semibold text-white">
-                ~{quote.wordCount.toLocaleString()} words
-              </dd>
-            </div>
-
-            <div className="flex items-center justify-between gap-3 text-slate-300">
-              <dt className="flex items-center gap-2 text-slate-400">
-                <Calendar className="h-4 w-4" />
-                Indicative Timeline
-              </dt>
-              <dd className="text-right font-semibold text-[#E8DFD1]">
-                {quote.deliveryEstimate.estimatedDateLabel}
-              </dd>
-            </div>
-          </dl>
-        </div>
-
-        <div className="mt-8 space-y-3 border-t border-slate-700/80 pt-5">
-          <Button
-            onClick={() => onProceed(quote)}
-            disabled={Boolean(validationError)}
-            className="w-full rounded-md bg-white py-3.5 text-sm font-semibold text-slate-900 hover:bg-[#FAF8F5]"
-            size="lg"
-          >
-            {proceedLabel}
-            <ArrowRight className="h-4 w-4" />
-          </Button>
-          <p className="flex items-start gap-2 text-[11px] leading-relaxed text-slate-300">
-            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#C7B8A1]" />
-            <span>
-              Displayed amount is an estimate, subject to admin confirmation after reviewing your
-              submitted requirements.
-            </span>
-          </p>
+          <div className="mt-8">
+            <button
+              type="button"
+              onClick={() => onProceed(quote)}
+              className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-md bg-white px-5 py-3.5 text-sm font-semibold text-slate-900 transition-colors hover:bg-[#FAF8F5]"
+            >
+              Proceed with This Estimate
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       </div>
-    </div>
+    </section>
   );
 }

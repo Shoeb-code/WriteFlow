@@ -2,7 +2,6 @@ import { z } from 'zod';
 import {
   ALL_SUPPORTED_WORK_TYPES,
   normalizeIndianPhone,
-  PRICING_PLAN_NAMES,
   REQUEST_STATUSES,
   WORK_FORMATS,
 } from '../utils/constants.js';
@@ -140,9 +139,10 @@ export const createWorkRequestSchema = z
 
     // Pricing Preference
     pricingPlan: z
-      .enum(PRICING_PLAN_NAMES, {
-        errorMap: () => ({ message: 'Please select a valid pricing preference' }),
-      })
+      .string()
+      .trim()
+      .min(1, 'Please select a valid pricing preference')
+      .max(80, 'Pricing plan cannot exceed 80 characters')
       .optional()
       .default('Standard'),
 
@@ -235,7 +235,7 @@ export const updatePricingSchema = z.object({
     .min(0, 'Price per page cannot be negative')
     .max(50000, 'Price per page cannot exceed ₹50,000')
     .optional(),
-  plan: z.enum(PRICING_PLAN_NAMES).optional(),
+  plan: z.string().trim().min(1).max(80).optional(),
   note: z.string().trim().max(500).optional().default(''),
 });
 

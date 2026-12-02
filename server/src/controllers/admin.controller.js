@@ -15,7 +15,7 @@ import {
 import Request from '../models/Request.model.js';
 
 export const getDashboard = asyncHandler(async (req, res) => {
-  const data = await getAdminDashboardStats(req.user._id);
+  const data = await getAdminDashboardStats(req.user._id, req.query.trendRange);
   res.status(200).json(new ApiResponse(200, data, 'Admin dashboard loaded successfully'));
 });
 

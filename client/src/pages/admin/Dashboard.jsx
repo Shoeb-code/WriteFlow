@@ -1,181 +1,169 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import {
-  ArrowRight,
-  CheckCircle2,
-  Clock,
-  FileText,
-  Loader2,
-  Sparkles,
-  XCircle,
-} from 'lucide-react';
+import { AlertTriangle, ExternalLink, RefreshCw } from 'lucide-react';
 import { requestService } from '../../services/requestService';
-import Loader from '../../components/common/Loader';
-import RequestTable from '../../components/requests/RequestTable';
+import DashboardHeader from '../../components/admin/dashboard/DashboardHeader';
+import StatisticsCards from '../../components/admin/dashboard/StatisticsCards';
+import RequestStatusChart from '../../components/admin/dashboard/RequestStatusChart';
+import RequestTrendsChart from '../../components/admin/dashboard/RequestTrendsChart';
+import WorkCategoryBreakdown from '../../components/admin/dashboard/WorkCategoryBreakdown';
+import RecentRequests from '../../components/admin/dashboard/RecentRequests';
+import UpcomingDeadlines from '../../components/admin/dashboard/UpcomingDeadlines';
+import RecentClients from '../../components/admin/dashboard/RecentClients';
+import BusinessOverview from '../../components/admin/dashboard/BusinessOverview';
+import RecentActivity from '../../components/admin/dashboard/RecentActivity';
+import ReviewsOverview from '../../components/admin/dashboard/ReviewsOverview';
+import QuickActions from '../../components/admin/dashboard/QuickActions';
+
+function DashboardSkeleton() {
+  return (
+    <div className="space-y-6 animate-pulse">
+      <div className="h-28 rounded-xl border border-slate-200 bg-white" />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div key={i} className="h-32 rounded-xl border border-slate-200 bg-white" />
+        ))}
+      </div>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="h-72 rounded-xl border border-slate-200 bg-white" />
+        <div className="h-72 rounded-xl border border-slate-200 bg-white" />
+      </div>
+      <div className="h-80 rounded-xl border border-slate-200 bg-white" />
+    </div>
+  );
+}
 
 export default function AdminDashboard() {
   const [loading, setLoading] = useState(true);
-  const [dashboard, setDashboard] = useState({
-    stats: {
-      totalRequests: 0,
-      newRequests: 0,
-      pendingRequests: 0,
-      inProgressRequests: 0,
-      completedRequests: 0,
-      rejectedRequests: 0,
-      underReviewRequests: 0,
-      awaitingResponseRequests: 0,
+  const [refreshing, setRefreshing] = useState(false);
+  const [trendLoading, setTrendLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [trendRange, setTrendRange] = useState('30d');
+  const [dashboard, setDashboard] = useState(null);
+
+  const loadDashboard = useCallback(
+    async ({ range = trendRange, silent = false, isTrendOnly = false } = {}) => {
+      if (!silent && !isTrendOnly) {
+        setLoading(true);
+      } else if (isTrendOnly) {
+        setTrendLoading(true);
+      } else {
+        setRefreshing(true);
+      }
+      setErrorMsg('');
+
+      try {
+        const data = await requestService.getAdminDashboard({ trendRange: range });
+        setDashboard(data);
+      } catch (error) {
+        const msg = error.message || 'Unable to load admin dashboard data.';
+        setErrorMsg(msg);
+        toast.error(msg);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+        setTrendLoading(false);
+      }
     },
-    recentRequests: [],
-  });
+    [trendRange]
+  );
 
   useEffect(() => {
-    let active = true;
-    (async () => {
-      try {
-        const data = await requestService.getAdminDashboard();
-        if (active) setDashboard(data);
-      } catch (error) {
-        if (active) toast.error(error.message || 'Failed to load admin dashboard');
-      } finally {
-        if (active) setLoading(false);
-      }
-    })();
-    return () => {
-      active = false;
-    };
+    loadDashboard({ range: '30d' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (loading) {
-    return <Loader label="Loading admin analytics..." />;
+  const handleRangeChange = (nextRange) => {
+    setTrendRange(nextRange);
+    loadDashboard({ range: nextRange, isTrendOnly: true });
+  };
+
+  if (loading && !dashboard) {
+    return <DashboardSkeleton />;
   }
 
-  const { stats, recentRequests } = dashboard;
+  if (errorMsg && !dashboard) {
+    return (
+      <div className="rounded-xl border border-rose-200 bg-white p-10 text-center shadow-xs">
+        <AlertTriangle className="mx-auto h-9 w-9 text-rose-500" />
+        <h2 className="mt-3 text-lg font-bold text-slate-900">Failed to Load Admin Dashboard</h2>
+        <p className="mt-1 text-sm text-slate-500">{errorMsg}</p>
+        <button
+          type="button"
+          onClick={() => loadDashboard({ range: trendRange })}
+          className="mt-5 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+        >
+          <RefreshCw className="h-4 w-4" />
+          Retry
+        </button>
+      </div>
+    );
+  }
 
-  const primaryStats = [
-    {
-      label: 'Total Requests',
-      value: stats.totalRequests,
-      icon: FileText,
-      tone: 'bg-slate-100 text-slate-700',
-    },
-    {
-      label: 'New Requests',
-      value: stats.newRequests,
-      icon: Sparkles,
-      tone: 'bg-sky-50 text-sky-600',
-    },
-    {
-      label: 'Pending Requests',
-      value: stats.pendingRequests,
-      icon: Clock,
-      tone: 'bg-amber-50 text-amber-600',
-    },
-    {
-      label: 'In Progress',
-      value: stats.inProgressRequests,
-      icon: Loader2,
-      tone: 'bg-blue-50 text-blue-600',
-    },
-    {
-      label: 'Completed',
-      value: stats.completedRequests,
-      icon: CheckCircle2,
-      tone: 'bg-emerald-50 text-emerald-600',
-    },
-    {
-      label: 'Rejected',
-      value: stats.rejectedRequests || 0,
-      icon: XCircle,
-      tone: 'bg-rose-50 text-rose-600',
-    },
-  ];
+  const data = dashboard || {};
+  const stats = data.statistics || {};
+  const attentionCount = (stats.newRequests || 0) + (data.reviews?.pendingReviews || 0);
+  const isEmptyDatabase = (stats.totalRequests || 0) === 0;
 
   return (
-    <div className="space-y-8">
-      {/* Header Summary */}
-      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:flex-row sm:items-center">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900">Work Request Operations</h2>
-          <p className="mt-1 text-sm text-slate-500">
-            Review incoming client work requests, contact clients by phone, assign completion
-            dates, and confirm final pricing.
-          </p>
-        </div>
+    <div className="space-y-6">
+      <DashboardHeader
+        attentionCount={attentionCount}
+        refreshing={refreshing}
+        onRefresh={() => loadDashboard({ range: trendRange, silent: true })}
+      />
 
-        <div className="flex flex-wrap items-center gap-3">
-          <Link
-            to="/admin/requests"
-            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 sm:text-sm"
-          >
-            Manage All Requests
-            <ArrowRight className="h-4 w-4" />
-          </Link>
-        </div>
-      </div>
-
-      {/* 6 Core Dashboard Statistics */}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        {primaryStats.map((card) => {
-          const Icon = card.icon;
-          return (
-            <div
-              key={card.label}
-              className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
-            >
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
-                  {card.label}
-                </p>
-                <p className="mt-1.5 text-2xl font-bold text-slate-900">{card.value}</p>
-              </div>
-              <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${card.tone}`}>
-                <Icon className="h-5 w-5" />
-              </div>
-            </div>
-          );
-        })}
-      </section>
-
-      {/* Secondary Quick Indicators */}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <p className="text-xs font-medium text-slate-500">Under Review</p>
-          <p className="mt-1 text-xl font-bold text-slate-900">{stats.underReviewRequests || 0}</p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <p className="text-xs font-medium text-slate-500">Awaiting Client Confirmation</p>
-          <p className="mt-1 text-xl font-bold text-slate-900">
-            {stats.awaitingResponseRequests || 0}
-          </p>
-        </div>
-      </section>
-
-      {/* Recent Requests Table */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between">
+      {isEmptyDatabase && (
+        <div className="flex flex-col justify-between gap-4 rounded-xl border border-blue-200 bg-blue-50/70 p-6 sm:flex-row sm:items-center">
           <div>
-            <h3 className="text-base font-semibold text-slate-900">Latest Client Submissions</h3>
-            <p className="text-xs text-slate-500">Most recently submitted work requests</p>
+            <h3 className="text-base font-bold text-slate-900">
+              Welcome to WriteFlow! Your dashboard is ready.
+            </h3>
+            <p className="mt-1 text-sm text-slate-600">
+              Client submissions will appear here once they start placing requests.
+            </p>
           </div>
           <Link
-            to="/admin/requests"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700"
+            to="/register"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 sm:text-sm"
           >
-            Open full queue
-            <ArrowRight className="h-3.5 w-3.5" />
+            View Client Request Form
+            <ExternalLink className="h-4 w-4" />
           </Link>
         </div>
+      )}
 
-        <RequestTable
-          requests={recentRequests}
-          isAdmin
-          basePath="/admin/requests"
-          emptyTitle="No work requests submitted yet"
-          emptyDescription="Incoming client submissions from /register will appear here automatically."
+      <StatisticsCards statistics={stats} />
+
+      <QuickActions />
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <RequestStatusChart statusBreakdown={data.statusBreakdown || []} />
+        <RequestTrendsChart
+          requestTrends={data.requestTrends || { range: trendRange, points: [] }}
+          onRangeChange={handleRangeChange}
+          loading={trendLoading}
         />
-      </section>
+      </div>
+
+      <WorkCategoryBreakdown workCategories={data.workCategories || []} />
+
+      <RecentRequests requests={data.recentRequests || []} />
+
+      <BusinessOverview workload={data.workload || {}} />
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <UpcomingDeadlines deadlines={data.upcomingDeadlines || []} />
+        <RecentClients clients={data.recentClients || []} />
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <RecentActivity activities={data.recentActivity || []} />
+        <ReviewsOverview reviews={data.reviews || {}} />
+      </div>
     </div>
   );
 }

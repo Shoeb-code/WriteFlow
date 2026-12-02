@@ -21,11 +21,15 @@ import {
 import Navbar from '../../components/homepage/Navbar';
 import Footer from '../../components/homepage/Footer';
 import { requestService } from '../../services/requestService';
+import { pricingService } from '../../services/pricingService';
 import {
+  buildRequestPricingOptions,
   calculateQuote,
   formatINR,
   mapServiceCategoryToWorkType,
   normalizeIndianPhone,
+  normalizePricingPlans,
+  PRICING_PLANS,
   REQUEST_PRICING_OPTIONS,
   WORDS_PER_PAGE,
   WORK_TYPE_DESCRIPTIONS,
@@ -90,6 +94,8 @@ export default function Register() {
     : 'Standard';
 
   const [step, setStep] = useState(1);
+  const [livePlans, setLivePlans] = useState(PRICING_PLANS);
+  const [liveTimeline, setLiveTimeline] = useState(null);
   const [submissionKey, setSubmissionKey] = useState(() => createSubmissionKey());
   const [submitting, setSubmitting] = useState(false);
   const [submittedResult, setSubmittedResult] = useState(null);
@@ -132,12 +138,45 @@ export default function Register() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [step, submittedResult]);
 
+  useEffect(() => {
+    let active = true;
+    pricingService
+      .getPublicPricing()
+      .then((res) => {
+        if (!active) return;
+        const normalized = normalizePricingPlans(res?.plans || []);
+        if (normalized.length > 0) {
+          setLivePlans(normalized);
+          setLiveTimeline(res?.content?.deliveryTimeline || null);
+          setForm((prev) => {
+            if (prev.pricingPlan === 'Not Sure') return prev;
+            const exists = normalized.some(
+              (p) => p.id.toLowerCase() === String(prev.pricingPlan).toLowerCase()
+            );
+            if (exists) return prev;
+            const preferred = normalized.find((p) => p.recommended) || normalized[0];
+            return { ...prev, pricingPlan: preferred.id };
+          });
+        }
+      })
+      .catch(() => {
+        // Keep default fallback pricing options on transient network failure
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const pricingOptions = useMemo(() => buildRequestPricingOptions(livePlans), [livePlans]);
+
   const fieldConfig = WORK_TYPE_FIELDS[form.workType] || WORK_TYPE_FIELDS.Other;
   const minDate = getTodayIso();
 
   const quote = calculateQuote({
     pricingPlan: form.pricingPlan,
     pages: form.numberOfPages,
+    plans: livePlans,
+    timeline: liveTimeline,
   });
 
   const updateField = (key, value) => {
@@ -1137,7 +1176,7 @@ export default function Register() {
                   Pricing Preference
                 </label>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {REQUEST_PRICING_OPTIONS.map((option) => {
+                  {pricingOptions.map((option) => {
                     const active = form.pricingPlan === option.id;
                     return (
                       <button

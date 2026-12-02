@@ -262,24 +262,59 @@ export const PRICING_PLANS = [
   },
 ];
 
-export const REQUEST_PRICING_OPTIONS = [
-  ...PRICING_PLANS.map((p) => ({
-    id: p.id,
-    name: p.name,
-    subtitle: p.tagline,
-    pricePerPage: p.pricePerPage,
-    label: `${p.name} – ₹${p.pricePerPage} per page`,
-    badge: p.badge,
-  })),
-  {
-    id: 'Not Sure',
-    name: 'Not Sure – Let Admin Suggest',
-    subtitle: 'Our team will review your requirements and confirm the best rate.',
-    pricePerPage: 0,
-    label: 'Not Sure – Let Admin Suggest',
-    badge: null,
-  },
-];
+export function normalizePricingPlans(rawPlans = []) {
+  if (!Array.isArray(rawPlans) || rawPlans.length === 0) {
+    return PRICING_PLANS;
+  }
+
+  return rawPlans.map((plan) => ({
+    id: plan.name || plan.id,
+    planId: plan._id || plan.planId || null,
+    slug: plan.slug || String(plan.name || '').toLowerCase(),
+    name: plan.name,
+    tagline: plan.shortDescription || plan.tagline || '',
+    description: plan.description || '',
+    pricePerPage: Number(plan.pricePerPage) || 0,
+    badge: plan.badge || (plan.isPopular ? 'Popular choice' : null),
+    recommended: Boolean(plan.isPopular ?? plan.recommended),
+    ctaLabel: plan.ctaLabel || `Choose ${plan.name}`,
+    turnaroundLabel: plan.turnaroundLabel || 'Delivery confirmed by admin',
+    features: Array.isArray(plan.features) ? plan.features : [],
+    comparison: plan.comparison || {
+      enhancedStructuring: 'Included',
+      priorityReview: false,
+      dedicatedCoordination: false,
+    },
+  }));
+}
+
+export function buildRequestPricingOptions(rawPlans = PRICING_PLANS) {
+  const normalized = normalizePricingPlans(rawPlans);
+  return [
+    ...normalized.map((p) => ({
+      id: p.id,
+      planId: p.planId,
+      slug: p.slug,
+      name: p.name,
+      subtitle: p.tagline,
+      pricePerPage: p.pricePerPage,
+      label: `${p.name} – ₹${p.pricePerPage} per page`,
+      badge: p.badge,
+    })),
+    {
+      id: 'Not Sure',
+      planId: null,
+      slug: 'not-sure',
+      name: 'Not Sure – Let Admin Suggest',
+      subtitle: 'Our team will review your requirements and confirm the best rate.',
+      pricePerPage: 0,
+      label: 'Not Sure – Let Admin Suggest',
+      badge: null,
+    },
+  ];
+}
+
+export const REQUEST_PRICING_OPTIONS = buildRequestPricingOptions(PRICING_PLANS);
 
 export const DELIVERY_TIMELINE_ESTIMATES = [
   { range: '1–5 pages', minPages: 1, maxPages: 5, estimate: '1–2 days', minDays: 1, maxDays: 2 },
@@ -296,19 +331,38 @@ export const DELIVERY_TIMELINE_ESTIMATES = [
   },
 ];
 
-export function estimateDeliveryTimeline(pages = 1) {
+export function normalizeTimelineRows(rawRows = []) {
+  if (!Array.isArray(rawRows) || rawRows.length === 0) {
+    return DELIVERY_TIMELINE_ESTIMATES;
+  }
+
+  return rawRows.map((row) => ({
+    id: row.id || row.rangeLabel,
+    range: row.rangeLabel || row.range,
+    minPages: Number(row.minPages) || 1,
+    maxPages:
+      row.maxPages === null || row.maxPages === undefined || row.maxPages === ''
+        ? Infinity
+        : Number(row.maxPages),
+    estimate: row.estimateText || row.estimate || 'Confirmed by admin',
+    minDays: row.minDays === '' || row.minDays === undefined ? null : row.minDays,
+    maxDays: row.maxDays === '' || row.maxDays === undefined ? null : row.maxDays,
+  }));
+}
+
+export function estimateDeliveryTimeline(pages = 1, timelineRows = null) {
+  const rows = normalizeTimelineRows(timelineRows);
   const safePages = Math.max(1, Math.floor(Number(pages) || 1));
   const tier =
-    DELIVERY_TIMELINE_ESTIMATES.find(
-      (item) => safePages >= item.minPages && safePages <= item.maxPages
-    ) || DELIVERY_TIMELINE_ESTIMATES[DELIVERY_TIMELINE_ESTIMATES.length - 1];
+    rows.find((item) => safePages >= item.minPages && safePages <= item.maxPages) ||
+    rows[rows.length - 1];
 
   let estimatedDateIso = '';
-  let estimatedDateLabel = 'Confirmed by admin';
+  let estimatedDateLabel = tier.estimate || 'Confirmed by admin';
 
-  if (tier.maxDays !== null) {
+  if (tier.maxDays !== null && tier.maxDays !== undefined) {
     const target = new Date();
-    target.setDate(target.getDate() + tier.maxDays);
+    target.setDate(target.getDate() + Number(tier.maxDays));
     estimatedDateIso = target.toISOString().split('T')[0];
     estimatedDateLabel = `${target.toLocaleDateString('en-IN', {
       day: 'numeric',
@@ -324,12 +378,26 @@ export function estimateDeliveryTimeline(pages = 1) {
   };
 }
 
-export function calculateQuote({ pricingPlan = 'Standard', pages = 1 }) {
-  const matched = REQUEST_PRICING_OPTIONS.find((p) => p.id === pricingPlan) || REQUEST_PRICING_OPTIONS[1];
+export function calculateQuote({
+  pricingPlan = 'Standard',
+  pages = 1,
+  plans = null,
+  timeline = null,
+}) {
+  const options = buildRequestPricingOptions(plans || PRICING_PLANS);
+  const needle = String(pricingPlan || '').toLowerCase();
+  const matched =
+    options.find(
+      (p) =>
+        p.id.toLowerCase() === needle ||
+        (p.slug && p.slug.toLowerCase() === needle)
+    ) ||
+    options[1] ||
+    options[0];
   const safePages = Math.max(1, Math.min(2000, Math.floor(Number(pages) || 1)));
   const wordCount = safePages * WORDS_PER_PAGE;
   const total = safePages * matched.pricePerPage;
-  const deliveryEstimate = estimateDeliveryTimeline(safePages);
+  const deliveryEstimate = estimateDeliveryTimeline(safePages, timeline);
 
   return {
     plan: matched,

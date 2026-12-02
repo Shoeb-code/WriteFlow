@@ -7,9 +7,13 @@ dotenv.config();
 async function runSeed() {
   try {
     await connectDB();
-    const admin = await ensureSeededAdmin();
-    if (!admin) {
+    const result = await ensureSeededAdmin();
+    if (!result) {
       console.log('ADMIN_EMAIL or ADMIN_PASSWORD not set in .env; nothing seeded.');
+    } else {
+      console.log(
+        `Admin seed completed (${result.action}): ${result.user.email} [role=${result.user.role}]`
+      );
     }
     process.exit(0);
   } catch (error) {

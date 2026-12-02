@@ -3,17 +3,26 @@ import mongoose from 'mongoose';
 import Request from '../models/Request.model.js';
 import Counter from '../models/Counter.model.js';
 import Message from '../models/Message.model.js';
+import Review from '../models/Review.model.js';
 import User from '../models/User.model.js';
 import ApiError from '../utils/ApiError.js';
 import { generateRequestId } from '../utils/generateRequestId.js';
 import {
-  calculateServerQuote,
   normalizeIndianPhone,
   USER_ROLES,
   WORDS_PER_PAGE,
+  WORK_TYPES,
 } from '../utils/constants.js';
 import { deleteStoredFile } from '../middleware/upload.middleware.js';
 import notificationService from './notification.service.js';
+import { resolveActivePublishedPlan } from './pricing.service.js';
+
+const PENDING_STATUS_GROUP = [
+  'Pending',
+  'Under Review',
+  'Awaiting Client Confirmation',
+  'Awaiting Client Response',
+];
 
 function hashTrackingToken(token) {
   return crypto.createHash('sha256').update(String(token)).digest('hex');
@@ -22,6 +31,26 @@ function hashTrackingToken(token) {
 function maskPhone(phone = '') {
   if (!phone || phone.length < 4) return '******';
   return `${phone.slice(0, 4)} ******${phone.slice(-4)}`;
+}
+
+function getDeadlineBadgeInfo(dateValue) {
+  if (!dateValue) return { key: 'upcoming', label: 'Upcoming' };
+  const target = new Date(dateValue);
+  const now = new Date();
+
+  const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const targetUtc = Date.UTC(
+    target.getUTCFullYear(),
+    target.getUTCMonth(),
+    target.getUTCDate()
+  );
+
+  const diffDays = Math.round((targetUtc - todayUtc) / (1000 * 60 * 60 * 24));
+  if (diffDays < 0) return { key: 'overdue', label: 'Overdue' };
+  if (diffDays === 0) return { key: 'today', label: 'Due Today' };
+  if (diffDays === 1) return { key: 'tomorrow', label: 'Due Tomorrow' };
+  if (diffDays <= 7) return { key: 'week', label: 'Due This Week' };
+  return { key: 'upcoming', label: 'Upcoming' };
 }
 
 async function createUniqueReferenceId() {
@@ -130,7 +159,6 @@ async function attachUnreadCounts(requests, userId, isAdmin = false) {
 }
 
 export async function createWritingRequest({ clientUser = null, payload, attachments = [] }) {
-  // Duplicate-submission protection when client provides a submissionKey
   if (payload.submissionKey) {
     const existing = await Request.findOne({ submissionKey: payload.submissionKey });
     if (existing) {
@@ -167,10 +195,18 @@ export async function createWritingRequest({ clientUser = null, payload, attachm
 
   const resolvedWords = Number(payload.wordCount) || resolvedPages * WORDS_PER_PAGE;
 
-  const quote = calculateServerQuote({
-    pricingPlan: payload.pricingPlan || 'Standard',
-    pages: resolvedPages,
-  });
+  const safePages = Math.max(1, Math.min(2000, Math.floor(Number(resolvedPages) || 1)));
+  const resolvedPlan = await resolveActivePublishedPlan(payload.pricingPlan || 'Standard');
+  const estimatedAmount = Math.round(safePages * resolvedPlan.pricePerPage * 100) / 100;
+
+  const quote = {
+    pricingPlan: resolvedPlan.name,
+    planId: resolvedPlan.planId,
+    planSlug: resolvedPlan.slug,
+    pricePerPage: resolvedPlan.pricePerPage,
+    pages: safePages,
+    estimatedPrice: estimatedAmount,
+  };
 
   const referenceId = await createUniqueReferenceId();
   const trackingToken = crypto.randomBytes(24).toString('hex');
@@ -225,6 +261,8 @@ export async function createWritingRequest({ clientUser = null, payload, attachm
     estimatedPrice: quote.estimatedPrice,
     pricing: {
       plan: quote.pricingPlan,
+      planId: quote.planId,
+      planSlug: quote.planSlug,
       pricePerPage: quote.pricePerPage,
       estimatedAmount: quote.estimatedPrice,
       finalAmount: null,
@@ -338,11 +376,7 @@ export async function getClientRequests({ clientId, query }) {
 
   const summary = {
     totalRequests: allClientRequests.length,
-    pendingRequests: allClientRequests.filter((r) =>
-      ['New', 'Pending', 'Under Review', 'Awaiting Client Response', 'Awaiting Client Confirmation'].includes(
-        r.status
-      )
-    ).length,
+    pendingRequests: allClientRequests.filter((r) => PENDING_STATUS_GROUP.includes(r.status)).length,
     inProgressRequests: allClientRequests.filter((r) =>
       ['Accepted', 'In Progress'].includes(r.status)
     ).length,
@@ -362,7 +396,34 @@ export async function getClientRequests({ clientId, query }) {
   };
 }
 
-export async function getAdminDashboardStats(adminId) {
+function resolveTrendWindow(trendRange = '30d') {
+  const now = new Date();
+  if (trendRange === '7d') {
+    const start = new Date(now);
+    start.setDate(start.getDate() - 6);
+    start.setHours(0, 0, 0, 0);
+    return { start, format: '%Y-%m-%d', range: '7d' };
+  }
+  if (trendRange === '90d') {
+    const start = new Date(now);
+    start.setDate(start.getDate() - 89);
+    start.setHours(0, 0, 0, 0);
+    return { start, format: '%Y-%m-%d', range: '90d' };
+  }
+  if (trendRange === 'year') {
+    const start = new Date(now.getFullYear(), 0, 1);
+    return { start, format: '%Y-%m', range: 'year' };
+  }
+  const start = new Date(now);
+  start.setDate(start.getDate() - 29);
+  start.setHours(0, 0, 0, 0);
+  return { start, format: '%Y-%m-%d', range: '30d' };
+}
+
+export async function getAdminDashboardStats(adminId, trendRange = '30d') {
+  const { start: trendStart, format: trendFormat, range: resolvedRange } =
+    resolveTrendWindow(trendRange);
+
   const adminUsers = await User.find({ role: USER_ROLES.ADMIN }).select('_id');
   const adminIds = adminUsers.map((a) => a._id);
 
@@ -373,48 +434,290 @@ export async function getAdminDashboardStats(adminId) {
     inProgressRequests,
     completedRequests,
     rejectedRequests,
-    underReviewRequests,
-    awaitingConfirmationRequests,
-    totalClients,
-    unreadMessagesCount,
+    upcomingDeadlinesCount,
+    statusAgg,
+    trendsAgg,
+    categoryAgg,
+    workloadAgg,
     recentRequestsRaw,
+    upcomingDeadlinesRaw,
+    recentClientsAgg,
+    requestActivityAgg,
+    realReviewsAll,
+    recentRealReviews,
+    unreadMessagesCount,
   ] = await Promise.all([
     Request.countDocuments(),
     Request.countDocuments({ status: 'New' }),
-    Request.countDocuments({
-      status: { $in: ['Pending', 'Under Review', 'Awaiting Client Confirmation', 'Awaiting Client Response'] },
-    }),
-    Request.countDocuments({ status: { $in: ['Accepted', 'In Progress'] } }),
+    Request.countDocuments({ status: { $in: PENDING_STATUS_GROUP } }),
+    Request.countDocuments({ status: 'In Progress' }),
     Request.countDocuments({ status: 'Completed' }),
     Request.countDocuments({ status: 'Rejected' }),
-    Request.countDocuments({ status: 'Under Review' }),
     Request.countDocuments({
-      status: { $in: ['Awaiting Client Confirmation', 'Awaiting Client Response'] },
+      status: { $nin: ['Completed', 'Rejected'] },
+      $or: [
+        { assignedCompletionDate: { $ne: null } },
+        { assignedDeliveryDate: { $ne: null } },
+      ],
     }),
-    User.countDocuments({ role: USER_ROLES.CLIENT }),
-    Message.countDocuments({ receiver: { $in: adminIds }, isRead: false }),
+    Request.aggregate([
+      { $group: { _id: '$status', count: { $sum: 1 } } },
+    ]),
+    Request.aggregate([
+      { $match: { createdAt: { $gte: trendStart } } },
+      {
+        $group: {
+          _id: { $dateToString: { format: trendFormat, date: '$createdAt' } },
+          count: { $sum: 1 },
+        },
+      },
+      { $sort: { _id: 1 } },
+    ]),
+    Request.aggregate([
+      {
+        $group: {
+          _id: { $ifNull: ['$workDetails.workType', '$category'] },
+          count: { $sum: 1 },
+        },
+      },
+    ]),
+    Request.aggregate([
+      {
+        $project: {
+          pages: { $ifNull: ['$workDetails.numberOfPages', { $ifNull: ['$pages', 1] }] },
+          status: '$status',
+          estimatedAmount: {
+            $ifNull: ['$pricing.estimatedAmount', { $ifNull: ['$estimatedPrice', 0] }],
+          },
+          finalAmount: '$pricing.finalAmount',
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          totalPages: { $sum: '$pages' },
+          pagesInProgress: {
+            $sum: {
+              $cond: [{ $in: ['$status', ['Accepted', 'In Progress']] }, '$pages', 0],
+            },
+          },
+          pagesCompleted: {
+            $sum: { $cond: [{ $eq: ['$status', 'Completed'] }, '$pages', 0] },
+          },
+          estimatedValue: { $sum: '$estimatedAmount' },
+          confirmedValue: {
+            $sum: { $ifNull: ['$finalAmount', 0] },
+          },
+        },
+      },
+    ]),
     Request.find()
       .sort({ createdAt: -1 })
-      .limit(8)
-      .populate('client', 'name email phone'),
+      .limit(10)
+      .populate('client', 'name phone'),
+    Request.find({
+      status: { $nin: ['Completed', 'Rejected'] },
+      $or: [
+        { assignedCompletionDate: { $ne: null } },
+        { assignedDeliveryDate: { $ne: null } },
+      ],
+    })
+      .sort({ assignedDeliveryDate: 1, assignedCompletionDate: 1 })
+      .limit(10)
+      .populate('client', 'name phone'),
+    Request.aggregate([
+      {
+        $match: {
+          'clientInfo.phone': { $exists: true, $ne: '' },
+        },
+      },
+      { $sort: { createdAt: -1 } },
+      {
+        $group: {
+          _id: '$clientInfo.phone',
+          name: { $first: '$clientInfo.name' },
+          phone: { $first: '$clientInfo.phone' },
+          whatsappNumber: { $first: '$clientInfo.whatsappNumber' },
+          totalRequests: { $sum: 1 },
+          latestRequestDate: { $first: '$createdAt' },
+          latestWorkCategory: {
+            $first: { $ifNull: ['$workDetails.workType', '$category'] },
+          },
+          latestReferenceId: {
+            $first: { $ifNull: ['$referenceId', '$requestId'] },
+          },
+        },
+      },
+      { $sort: { latestRequestDate: -1 } },
+      { $limit: 8 },
+    ]),
+    Request.aggregate([
+      { $unwind: '$statusHistory' },
+      { $sort: { 'statusHistory.changedAt': -1 } },
+      { $limit: 12 },
+      {
+        $lookup: {
+          from: 'users',
+          localField: 'statusHistory.changedBy',
+          foreignField: '_id',
+          as: 'actorDoc',
+        },
+      },
+      {
+        $project: {
+          referenceId: { $ifNull: ['$referenceId', '$requestId'] },
+          status: '$statusHistory.status',
+          note: '$statusHistory.note',
+          changedAt: '$statusHistory.changedAt',
+          actorLabel: {
+            $ifNull: [
+              { $arrayElemAt: ['$actorDoc.name', 0] },
+              { $ifNull: ['$statusHistory.changedByLabel', 'System'] },
+            ],
+          },
+        },
+      },
+    ]),
+    Review.find({ isDemo: false }).select('status rating').lean(),
+    Review.find({ isDemo: false })
+      .sort({ createdAt: -1 })
+      .limit(4)
+      .select('clientName workCategory rating title comment status createdAt moderatedAt')
+      .lean(),
+    Message.countDocuments({ receiver: { $in: adminIds }, isRead: false }),
   ]);
 
   const recentRequests = await attachUnreadCounts(recentRequestsRaw, adminId, true);
 
+  // Build canonical status breakdown
+  const statusMap = new Map(statusAgg.map((s) => [s._id, s.count]));
+  const statusBreakdown = [
+    { status: 'New', count: statusMap.get('New') || 0 },
+    { status: 'Under Review', count: statusMap.get('Under Review') || 0 },
+    {
+      status: 'Awaiting Client Confirmation',
+      count:
+        (statusMap.get('Awaiting Client Confirmation') || 0) +
+        (statusMap.get('Awaiting Client Response') || 0),
+    },
+    { status: 'Accepted', count: statusMap.get('Accepted') || 0 },
+    { status: 'In Progress', count: statusMap.get('In Progress') || 0 },
+    { status: 'Completed', count: statusMap.get('Completed') || 0 },
+    { status: 'Rejected', count: statusMap.get('Rejected') || 0 },
+  ];
+  const legacyPendingCount = statusMap.get('Pending') || 0;
+  if (legacyPendingCount > 0) {
+    statusBreakdown[0].count += legacyPendingCount;
+  }
+
+  // Build Work Categories breakdown across all 9 canonical categories
+  const catMap = new Map(categoryAgg.map((c) => [c._id, c.count]));
+  const workCategories = WORK_TYPES.map((categoryName) => {
+    const count = catMap.get(categoryName) || 0;
+    const percentage = totalRequests > 0 ? Math.round((count / totalRequests) * 100) : 0;
+    return {
+      category: categoryName,
+      count,
+      percentage,
+    };
+  });
+
+  // Format upcoming deadlines with urgency badge
+  const upcomingDeadlines = upcomingDeadlinesRaw.map((doc) => {
+    const assignedDate = doc.assignedCompletionDate || doc.assignedDeliveryDate;
+    return {
+      _id: doc._id,
+      referenceId: doc.referenceId || doc.requestId,
+      clientName: doc.clientInfo?.name || doc.client?.name || 'Client',
+      phone: doc.clientInfo?.phone || doc.client?.phone || '',
+      workCategory: doc.workDetails?.workType || doc.category,
+      pages: doc.workDetails?.numberOfPages || doc.pages || 1,
+      assignedCompletionDate: assignedDate,
+      status: doc.status,
+      deadlineIndicator: getDeadlineBadgeInfo(assignedDate),
+    };
+  });
+
+  // Workload summary
+  const w = workloadAgg[0] || {
+    totalPages: 0,
+    pagesInProgress: 0,
+    pagesCompleted: 0,
+    estimatedValue: 0,
+    confirmedValue: 0,
+  };
+
+  // Reviews summary (real MongoDB submissions only — never mixed with demo reviews)
+  const approvedReviews = realReviewsAll.filter((r) => r.status === 'Approved');
+  const pendingReviewsCount = realReviewsAll.filter((r) => r.status === 'Pending').length;
+  const averageRealRating =
+    approvedReviews.length > 0
+      ? Math.round(
+          (approvedReviews.reduce((acc, r) => acc + r.rating, 0) / approvedReviews.length) * 10
+        ) / 10
+      : 0;
+
+  // Merge real request status history + real review activity chronologically
+  const reviewActivities = recentRealReviews.map((rev) => ({
+    id: `rev-${rev._id}`,
+    type: rev.status === 'Approved' ? 'review_approved' : 'review_submitted',
+    description:
+      rev.status === 'Approved'
+        ? `Review approved (${rev.rating}★ · ${rev.workCategory}) from ${rev.clientName}`
+        : `New review submitted (${rev.rating}★ · ${rev.workCategory}) by ${rev.clientName}`,
+    referenceId: null,
+    timestamp: rev.moderatedAt || rev.createdAt,
+    actor: rev.status === 'Approved' ? 'Admin' : rev.clientName,
+  }));
+
+  const requestActivities = requestActivityAgg.map((act, idx) => ({
+    id: `req-${act.referenceId}-${idx}`,
+    type: 'request_event',
+    description: act.note || `Status set to ${act.status}`,
+    referenceId: act.referenceId,
+    timestamp: act.changedAt,
+    actor: act.actorLabel || 'System',
+  }));
+
+  const recentActivity = [...requestActivities, ...reviewActivities]
+    .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+    .slice(0, 12);
+
   return {
-    stats: {
+    statistics: {
       totalRequests,
       newRequests,
       pendingRequests,
       inProgressRequests,
       completedRequests,
       rejectedRequests,
-      underReviewRequests,
-      awaitingResponseRequests: awaitingConfirmationRequests,
-      totalClients,
+      upcomingDeadlines: upcomingDeadlinesCount,
       unreadMessagesCount,
     },
+    statusBreakdown,
+    requestTrends: {
+      range: resolvedRange,
+      points: trendsAgg.map((pt) => ({ date: pt._id, count: pt.count })),
+    },
+    workCategories,
     recentRequests,
+    upcomingDeadlines,
+    recentClients: recentClientsAgg,
+    workload: {
+      totalPages: w.totalPages || 0,
+      pagesInProgress: w.pagesInProgress || 0,
+      pagesCompleted: w.pagesCompleted || 0,
+      estimatedValue: Math.round((w.estimatedValue || 0) * 100) / 100,
+      confirmedValue: Math.round((w.confirmedValue || 0) * 100) / 100,
+    },
+    recentActivity,
+    reviews: {
+      averageRating: averageRealRating,
+      totalApproved: approvedReviews.length,
+      pendingReviews: pendingReviewsCount,
+      totalSubmitted: realReviewsAll.length,
+      recentReviews: recentRealReviews,
+    },
   };
 }
 
@@ -425,6 +728,7 @@ export async function getAdminRequests({ adminId, query }) {
     category,
     workType,
     completionDate,
+    deadlines,
     sortBy = 'createdAt',
     sortOrder = 'desc',
     page = 1,
@@ -435,7 +739,24 @@ export async function getAdminRequests({ adminId, query }) {
   const limitNum = Math.min(50, Math.max(1, Number(limit) || 10));
 
   const filter = {};
-  if (status && status !== 'All') filter.status = status;
+  if (status && status !== 'All') {
+    if (status === 'Pending') {
+      filter.status = { $in: PENDING_STATUS_GROUP };
+    } else {
+      filter.status = status;
+    }
+  }
+
+  if (deadlines === 'upcoming') {
+    filter.status = { $nin: ['Completed', 'Rejected'] };
+    filter.$and = filter.$and || [];
+    filter.$and.push({
+      $or: [
+        { assignedCompletionDate: { $ne: null } },
+        { assignedDeliveryDate: { $ne: null } },
+      ],
+    });
+  }
 
   const selectedType = workType && workType !== 'All' ? workType : category;
   if (selectedType && selectedType !== 'All') {
@@ -455,6 +776,7 @@ export async function getAdminRequests({ adminId, query }) {
     filter.$and.push({
       $or: [
         { assignedDeliveryDate: { $gte: dayStart, $lte: dayEnd } },
+        { assignedCompletionDate: { $gte: dayStart, $lte: dayEnd } },
         { preferredDeliveryDate: { $gte: dayStart, $lte: dayEnd } },
       ],
     });
@@ -464,7 +786,7 @@ export async function getAdminRequests({ adminId, query }) {
     const regex = new RegExp(search.trim(), 'i');
     const matchingClients = await User.find({
       role: USER_ROLES.CLIENT,
-      $or: [{ name: regex }, { email: regex }, { phone: regex }],
+      $or: [{ name: regex }, { phone: regex }],
     }).select('_id');
     const clientIds = matchingClients.map((c) => c._id);
 
@@ -491,15 +813,20 @@ export async function getAdminRequests({ adminId, query }) {
     'assignedDeliveryDate',
     'status',
   ]);
-  const safeSortField = allowedSortFields.has(sortBy) ? sortBy : 'createdAt';
-  const sortDirection = sortOrder === 'asc' ? 1 : -1;
+  const safeSortField =
+    deadlines === 'upcoming'
+      ? 'assignedDeliveryDate'
+      : allowedSortFields.has(sortBy)
+        ? sortBy
+        : 'createdAt';
+  const sortDirection = deadlines === 'upcoming' ? 1 : sortOrder === 'asc' ? 1 : -1;
 
   const [requests, total] = await Promise.all([
     Request.find(filter)
       .sort({ [safeSortField]: sortDirection })
       .skip((pageNum - 1) * limitNum)
       .limit(limitNum)
-      .populate('client', 'name email phone'),
+      .populate('client', 'name phone'),
     Request.countDocuments(filter),
   ]);
 
@@ -627,7 +954,7 @@ export async function updateRequestPricing({
   return findRequestByIdentifier(request._id, { includeAdminNotes: true });
 }
 
-export async function updateRequestAdminNotes({ identifier, adminUser, adminNotes }) {
+export async function updateRequestAdminNotes({ identifier, adminNotes }) {
   const request = await findRequestByIdentifier(identifier, { includeAdminNotes: true });
   request.adminNotes = adminNotes || '';
   await request.save();
@@ -667,70 +994,90 @@ export async function rejectWritingRequest({ identifier, adminUser, reason }) {
   });
 }
 
+/**
+ * Aggregates unique clients deduplicated by phone number from MongoDB Request records.
+ * Never returns email addresses or passwords.
+ */
 export async function getAdminClients({ query }) {
   const { search, page = 1, limit = 12 } = query;
   const pageNum = Math.max(1, Number(page) || 1);
   const limitNum = Math.min(50, Math.max(1, Number(limit) || 12));
 
-  const filter = { role: USER_ROLES.CLIENT };
+  const matchStage = {
+    'clientInfo.phone': { $exists: true, $ne: '' },
+  };
+
   if (search?.trim()) {
     const regex = new RegExp(search.trim(), 'i');
-    filter.$or = [{ name: regex }, { email: regex }, { phone: regex }];
+    matchStage.$or = [
+      { 'clientInfo.name': regex },
+      { 'clientInfo.phone': regex },
+      { 'clientInfo.whatsappNumber': regex },
+    ];
   }
 
-  const [clients, total] = await Promise.all([
-    User.find(filter)
-      .sort({ createdAt: -1 })
-      .skip((pageNum - 1) * limitNum)
-      .limit(limitNum),
-    User.countDocuments(filter),
+  const [aggregatedClients, countAgg] = await Promise.all([
+    Request.aggregate([
+      { $match: matchStage },
+      { $sort: { createdAt: -1 } },
+      {
+        $group: {
+          _id: '$clientInfo.phone',
+          name: { $first: '$clientInfo.name' },
+          phone: { $first: '$clientInfo.phone' },
+          whatsappNumber: { $first: '$clientInfo.whatsappNumber' },
+          totalRequests: { $sum: 1 },
+          pendingRequests: {
+            $sum: {
+              $cond: [{ $in: ['$status', ['New', ...PENDING_STATUS_GROUP]] }, 1, 0],
+            },
+          },
+          inProgressRequests: {
+            $sum: {
+              $cond: [{ $in: ['$status', ['Accepted', 'In Progress']] }, 1, 0],
+            },
+          },
+          completedRequests: {
+            $sum: { $cond: [{ $eq: ['$status', 'Completed'] }, 1, 0] },
+          },
+          lastRequestAt: { $first: '$createdAt' },
+          latestWorkCategory: {
+            $first: { $ifNull: ['$workDetails.workType', '$category'] },
+          },
+          latestReferenceId: {
+            $first: { $ifNull: ['$referenceId', '$requestId'] },
+          },
+        },
+      },
+      { $sort: { lastRequestAt: -1 } },
+      { $skip: (pageNum - 1) * limitNum },
+      { $limit: limitNum },
+    ]),
+    Request.aggregate([
+      { $match: matchStage },
+      { $group: { _id: '$clientInfo.phone' } },
+      { $count: 'total' },
+    ]),
   ]);
 
-  const clientIds = clients.map((c) => c._id);
-  const requestStats = await Request.aggregate([
-    { $match: { client: { $in: clientIds } } },
-    {
-      $group: {
-        _id: '$client',
-        totalRequests: { $sum: 1 },
-        pendingRequests: {
-          $sum: { $cond: [{ $in: ['$status', ['New', 'Pending']] }, 1, 0] },
-        },
-        inProgressRequests: {
-          $sum: { $cond: [{ $eq: ['$status', 'In Progress'] }, 1, 0] },
-        },
-        completedRequests: {
-          $sum: { $cond: [{ $eq: ['$status', 'Completed'] }, 1, 0] },
-        },
-        lastRequestAt: { $max: '$createdAt' },
-      },
-    },
-  ]);
-
-  const statsMap = new Map(requestStats.map((s) => [s._id.toString(), s]));
-
-  const enrichedClients = clients.map((client) => {
-    const s = statsMap.get(client._id.toString()) || {
-      totalRequests: 0,
-      pendingRequests: 0,
-      inProgressRequests: 0,
-      completedRequests: 0,
-      lastRequestAt: null,
-    };
-    return {
-      ...client.toJSON(),
-      requestStats: {
-        totalRequests: s.totalRequests,
-        pendingRequests: s.pendingRequests,
-        inProgressRequests: s.inProgressRequests,
-        completedRequests: s.completedRequests,
-        lastRequestAt: s.lastRequestAt,
-      },
-    };
-  });
+  const total = countAgg[0]?.total || 0;
 
   return {
-    clients: enrichedClients,
+    clients: aggregatedClients.map((c) => ({
+      _id: c._id,
+      name: c.name,
+      phone: c.phone,
+      whatsappNumber: c.whatsappNumber || '',
+      lastRequestAt: c.lastRequestAt,
+      latestWorkCategory: c.latestWorkCategory,
+      latestReferenceId: c.latestReferenceId,
+      requestStats: {
+        totalRequests: c.totalRequests,
+        pendingRequests: c.pendingRequests,
+        inProgressRequests: c.inProgressRequests,
+        completedRequests: c.completedRequests,
+      },
+    })),
     pagination: {
       total,
       page: pageNum,
