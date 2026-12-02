@@ -4,16 +4,21 @@ import {
   getAllRequests,
   getDashboard,
   listClients,
+  patchAdminNotes,
   patchDeliveryDate,
+  patchPricing,
   patchRequestStatus,
   postRejectRequest,
+  removeAttachment,
 } from '../controllers/admin.controller.js';
 import { authenticate } from '../middleware/auth.middleware.js';
 import { requireAdmin } from '../middleware/admin.middleware.js';
 import { validateBody } from '../middleware/validate.middleware.js';
 import {
   rejectRequestSchema,
+  updateAdminNotesSchema,
   updateDeliveryDateSchema,
+  updatePricingSchema,
   updateStatusSchema,
 } from '../validators/request.validator.js';
 
@@ -26,10 +31,18 @@ router.get('/requests', getAllRequests);
 router.get('/requests/:requestId', getAdminRequestDetails);
 router.patch('/requests/:requestId/status', validateBody(updateStatusSchema), patchRequestStatus);
 router.patch(
+  '/requests/:requestId/deadline',
+  validateBody(updateDeliveryDateSchema),
+  patchDeliveryDate
+);
+router.patch(
   '/requests/:requestId/delivery-date',
   validateBody(updateDeliveryDateSchema),
   patchDeliveryDate
 );
+router.patch('/requests/:requestId/pricing', validateBody(updatePricingSchema), patchPricing);
+router.patch('/requests/:requestId/notes', validateBody(updateAdminNotesSchema), patchAdminNotes);
+router.delete('/requests/:requestId/attachments/:attachmentId', removeAttachment);
 router.post('/requests/:requestId/reject', validateBody(rejectRequestSchema), postRejectRequest);
 router.get('/clients', listClients);
 

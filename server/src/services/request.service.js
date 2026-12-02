@@ -1,31 +1,75 @@
+import crypto from 'crypto';
 import mongoose from 'mongoose';
 import Request from '../models/Request.model.js';
+import Counter from '../models/Counter.model.js';
 import Message from '../models/Message.model.js';
 import User from '../models/User.model.js';
 import ApiError from '../utils/ApiError.js';
 import { generateRequestId } from '../utils/generateRequestId.js';
-import { calculateServerQuote, USER_ROLES, WORDS_PER_PAGE } from '../utils/constants.js';
+import {
+  calculateServerQuote,
+  normalizeIndianPhone,
+  USER_ROLES,
+  WORDS_PER_PAGE,
+} from '../utils/constants.js';
+import { deleteStoredFile } from '../middleware/upload.middleware.js';
 import notificationService from './notification.service.js';
 
-async function createUniqueRequestId() {
+function hashTrackingToken(token) {
+  return crypto.createHash('sha256').update(String(token)).digest('hex');
+}
+
+function maskPhone(phone = '') {
+  if (!phone || phone.length < 4) return '******';
+  return `${phone.slice(0, 4)} ******${phone.slice(-4)}`;
+}
+
+async function createUniqueReferenceId() {
+  const year = new Date().getFullYear();
+  const counterKey = `work_request_${year}`;
+
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    const candidate = generateRequestId();
-    const exists = await Request.exists({ requestId: candidate });
+    const counter = await Counter.findOneAndUpdate(
+      { key: counterKey },
+      { $inc: { seq: 1 } },
+      { new: true, upsert: true }
+    );
+    const candidate = generateRequestId(counter.seq);
+    const exists = await Request.exists({
+      $or: [{ requestId: candidate }, { referenceId: candidate }],
+    });
     if (!exists) {
       return candidate;
     }
   }
-  throw new ApiError(500, 'Could not generate a unique request ID. Please try again.');
+
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const fallback = generateRequestId();
+    const exists = await Request.exists({
+      $or: [{ requestId: fallback }, { referenceId: fallback }],
+    });
+    if (!exists) {
+      return fallback;
+    }
+  }
+
+  throw new ApiError(500, 'Could not generate a unique reference ID. Please try again.');
 }
 
-export async function findRequestByIdentifier(identifier) {
+export async function findRequestByIdentifier(identifier, { includeAdminNotes = false } = {}) {
   const query = mongoose.Types.ObjectId.isValid(identifier)
-    ? { $or: [{ _id: identifier }, { requestId: identifier }] }
-    : { requestId: identifier };
+    ? { $or: [{ _id: identifier }, { requestId: identifier }, { referenceId: identifier }] }
+    : { $or: [{ requestId: identifier }, { referenceId: identifier }] };
 
-  const request = await Request.findOne(query)
+  const dbQuery = Request.findOne(query)
     .populate('client', 'name email phone role isActive createdAt')
     .populate('statusHistory.changedBy', 'name email role');
+
+  if (includeAdminNotes) {
+    dbQuery.select('+adminNotes');
+  }
+
+  const request = await dbQuery;
 
   if (!request) {
     throw new ApiError(404, 'Writing request not found.');
@@ -38,7 +82,7 @@ export function assertRequestAccess(request, user) {
     return;
   }
   const clientId = request.client?._id?.toString() || request.client?.toString();
-  if (clientId !== user._id.toString()) {
+  if (!clientId || clientId !== user._id.toString()) {
     throw new ApiError(403, 'You do not have permission to access this writing request.');
   }
 }
@@ -85,48 +129,180 @@ async function attachUnreadCounts(requests, userId, isAdmin = false) {
   });
 }
 
-export async function createWritingRequest({ clientUser, payload, attachments }) {
-  const requestId = await createUniqueRequestId();
-
-  const preferredDate = new Date(payload.preferredDeliveryDate);
-  if (Number.isNaN(preferredDate.getTime())) {
-    throw new ApiError(400, 'Invalid preferred delivery date.');
+export async function createWritingRequest({ clientUser = null, payload, attachments = [] }) {
+  // Duplicate-submission protection when client provides a submissionKey
+  if (payload.submissionKey) {
+    const existing = await Request.findOne({ submissionKey: payload.submissionKey });
+    if (existing) {
+      throw new ApiError(
+        409,
+        `This work request was already submitted (Reference: ${existing.referenceId || existing.requestId}).`
+      );
+    }
   }
 
-  const computedPages =
-    payload.pages || Math.max(1, Math.ceil(Number(payload.wordCount) / WORDS_PER_PAGE));
+  const normalizedPhone = normalizeIndianPhone(payload.phone);
+  if (!normalizedPhone) {
+    throw new ApiError(400, 'Please enter a valid 10-digit Indian mobile number.');
+  }
+
+  let normalizedWhatsapp = '';
+  if (payload.whatsappNumber && payload.whatsappNumber.trim()) {
+    normalizedWhatsapp = normalizeIndianPhone(payload.whatsappNumber);
+    if (!normalizedWhatsapp) {
+      throw new ApiError(400, 'Please enter a valid 10-digit Indian WhatsApp number.');
+    }
+  }
+
+  const rawDate = payload.preferredCompletionDate || payload.preferredDeliveryDate;
+  const preferredDate = new Date(rawDate);
+  if (Number.isNaN(preferredDate.getTime())) {
+    throw new ApiError(400, 'Invalid preferred completion date.');
+  }
+
+  const resolvedPages =
+    payload.numberOfPages ||
+    payload.pages ||
+    Math.max(1, Math.ceil((Number(payload.wordCount) || WORDS_PER_PAGE) / WORDS_PER_PAGE));
+
+  const resolvedWords = Number(payload.wordCount) || resolvedPages * WORDS_PER_PAGE;
+
   const quote = calculateServerQuote({
-    pricingPlan: payload.pricingPlan,
-    pages: computedPages,
+    pricingPlan: payload.pricingPlan || 'Standard',
+    pages: resolvedPages,
   });
 
-  const request = await Request.create({
-    requestId,
-    client: clientUser._id,
-    title: payload.title,
-    category: payload.category,
+  const referenceId = await createUniqueReferenceId();
+  const trackingToken = crypto.randomBytes(24).toString('hex');
+  const trackingTokenHash = hashTrackingToken(trackingToken);
+
+  const resolvedTitle =
+    (payload.topic || payload.title || '').trim() ||
+    [
+      payload.workType === 'Other' && payload.customWorkType
+        ? payload.customWorkType
+        : payload.workType,
+      payload.subject,
+    ]
+      .filter(Boolean)
+      .join(' – ') ||
+    `${payload.workType} Request`;
+
+  const created = await Request.create({
+    requestId: referenceId,
+    referenceId,
+    trackingTokenHash,
+    ...(payload.submissionKey ? { submissionKey: payload.submissionKey } : {}),
+    client: clientUser?._id || null,
+    clientInfo: {
+      name: payload.name.trim(),
+      phone: normalizedPhone,
+      whatsappNumber: normalizedWhatsapp,
+    },
+    workDetails: {
+      workType: payload.workType,
+      customWorkType: payload.customWorkType || '',
+      subject: payload.subject || '',
+      course: payload.course || '',
+      institution: payload.institution || '',
+      semester: payload.semester || '',
+      topic: payload.topic || resolvedTitle,
+      numberOfPages: quote.pages,
+      numberOfSubjects: payload.numberOfSubjects || null,
+      numberOfExperiments: payload.numberOfExperiments || null,
+      notebookType: payload.notebookType || '',
+      workFormat: payload.workFormat || 'Typed',
+      language: payload.language || 'English',
+      description: payload.description,
+      additionalInstructions: payload.additionalInstructions || '',
+    },
+    title: resolvedTitle,
+    category: payload.workType,
     description: payload.description,
-    wordCount: payload.wordCount,
+    wordCount: resolvedWords,
     pages: quote.pages,
     pricingPlan: quote.pricingPlan,
     estimatedPrice: quote.estimatedPrice,
+    pricing: {
+      plan: quote.pricingPlan,
+      pricePerPage: quote.pricePerPage,
+      estimatedAmount: quote.estimatedPrice,
+      finalAmount: null,
+    },
     attachments,
     preferredDeliveryDate: preferredDate,
+    preferredCompletionDate: preferredDate,
+    deadlineNotes: payload.deadlineNotes || '',
     additionalInstructions: payload.additionalInstructions || '',
-    status: 'Pending',
+    status: 'New',
     statusHistory: [
       {
-        status: 'Pending',
-        changedBy: clientUser._id,
-        note: `Writing request submitted by client (${quote.pricingPlan} plan · ${quote.pages} page${quote.pages > 1 ? 's' : ''}).`,
+        status: 'New',
+        changedBy: clientUser?._id || null,
+        changedByLabel: clientUser ? clientUser.name : `${payload.name.trim()} (Client)`,
+        note: `Work request submitted (${payload.workType} · ${quote.pages} page${quote.pages > 1 ? 's' : ''} · ${quote.pricingPlan}).`,
         changedAt: new Date(),
       },
     ],
   });
 
-  return Request.findById(request._id)
+  const populated = await Request.findById(created._id)
     .populate('client', 'name email phone createdAt')
     .populate('statusHistory.changedBy', 'name role');
+
+  return {
+    request: populated,
+    referenceId,
+    trackingToken,
+  };
+}
+
+export async function getPublicRequestByReference({ referenceId, trackingToken }) {
+  if (!trackingToken || !String(trackingToken).trim()) {
+    throw new ApiError(403, 'A valid tracking token is required to view request status.');
+  }
+
+  const request = await Request.findOne({
+    $or: [{ referenceId }, { requestId: referenceId }],
+  }).select('+trackingTokenHash');
+
+  if (!request || !request.trackingTokenHash) {
+    throw new ApiError(404, 'Writing request not found.');
+  }
+
+  const providedHash = Buffer.from(hashTrackingToken(String(trackingToken).trim()), 'utf8');
+  const storedHash = Buffer.from(request.trackingTokenHash, 'utf8');
+
+  if (providedHash.length !== storedHash.length || !crypto.timingSafeEqual(providedHash, storedHash)) {
+    throw new ApiError(403, 'Invalid tracking token for this reference number.');
+  }
+
+  return {
+    referenceId: request.referenceId || request.requestId,
+    status: request.status,
+    workType: request.workDetails?.workType || request.category,
+    topic: request.workDetails?.topic || request.title,
+    subject: request.workDetails?.subject || '',
+    pages: request.pages,
+    preferredCompletionDate: request.preferredCompletionDate || request.preferredDeliveryDate,
+    assignedCompletionDate: request.assignedCompletionDate || request.assignedDeliveryDate,
+    pricing: {
+      plan: request.pricing?.plan || request.pricingPlan,
+      estimatedAmount: request.pricing?.estimatedAmount ?? request.estimatedPrice,
+      finalAmount: request.pricing?.finalAmount ?? null,
+    },
+    clientMasked: {
+      name: request.clientInfo?.name || '',
+      phone: maskPhone(request.clientInfo?.phone || ''),
+    },
+    statusHistory: (request.statusHistory || []).map((entry) => ({
+      status: entry.status,
+      note: entry.note,
+      changedAt: entry.changedAt,
+    })),
+    createdAt: request.createdAt,
+    updatedAt: request.updatedAt,
+  };
 }
 
 export async function getClientRequests({ clientId, query }) {
@@ -139,7 +315,7 @@ export async function getClientRequests({ clientId, query }) {
   if (category && category !== 'All') filter.category = category;
   if (search?.trim()) {
     const regex = new RegExp(search.trim(), 'i');
-    filter.$or = [{ requestId: regex }, { title: regex }, { category: regex }];
+    filter.$or = [{ requestId: regex }, { referenceId: regex }, { title: regex }, { category: regex }];
   }
 
   const sortOrder = sort === 'oldest' ? { createdAt: 1 } : { createdAt: -1 };
@@ -148,33 +324,35 @@ export async function getClientRequests({ clientId, query }) {
     Request.find(filter)
       .sort(sortOrder)
       .skip((pageNum - 1) * limitNum)
-      .limit(limitNum)
-      .populate('client', 'name email phone'),
+      .limit(limitNum),
     Request.countDocuments(filter),
     Request.find({ client: clientId }).select('status'),
     Message.find({ receiver: clientId })
       .sort({ createdAt: -1 })
       .limit(5)
-      .populate('sender', 'name email role')
-      .populate('request', 'requestId title status'),
+      .populate('sender', 'name role')
+      .populate('request', 'requestId title'),
   ]);
 
-  const enrichedRequests = await attachUnreadCounts(requests, clientId);
+  const enrichedRequests = await attachUnreadCounts(requests, clientId, false);
 
-  const stats = {
-    total: allClientRequests.length,
-    pending: allClientRequests.filter((r) => r.status === 'Pending').length,
-    inProgress: allClientRequests.filter((r) =>
-      ['Under Review', 'Awaiting Client Response', 'Accepted', 'In Progress'].includes(r.status)
+  const summary = {
+    totalRequests: allClientRequests.length,
+    pendingRequests: allClientRequests.filter((r) =>
+      ['New', 'Pending', 'Under Review', 'Awaiting Client Response', 'Awaiting Client Confirmation'].includes(
+        r.status
+      )
     ).length,
-    completed: allClientRequests.filter((r) => r.status === 'Completed').length,
-    rejected: allClientRequests.filter((r) => r.status === 'Rejected').length,
+    inProgressRequests: allClientRequests.filter((r) =>
+      ['Accepted', 'In Progress'].includes(r.status)
+    ).length,
+    completedRequests: allClientRequests.filter((r) => r.status === 'Completed').length,
   };
 
   return {
     requests: enrichedRequests,
-    stats,
-    latestMessages: latestAdminMessages,
+    summary,
+    recentMessages: latestAdminMessages,
     pagination: {
       total,
       page: pageNum,
@@ -185,37 +363,39 @@ export async function getClientRequests({ clientId, query }) {
 }
 
 export async function getAdminDashboardStats(adminId) {
-  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-
   const adminUsers = await User.find({ role: USER_ROLES.ADMIN }).select('_id');
   const adminIds = adminUsers.map((a) => a._id);
 
   const [
     totalRequests,
+    newRequests,
     pendingRequests,
     inProgressRequests,
     completedRequests,
-    newRequests,
-    underReviewRequests,
-    awaitingResponseRequests,
     rejectedRequests,
+    underReviewRequests,
+    awaitingConfirmationRequests,
     totalClients,
     unreadMessagesCount,
     recentRequestsRaw,
   ] = await Promise.all([
     Request.countDocuments(),
-    Request.countDocuments({ status: 'Pending' }),
-    Request.countDocuments({ status: 'In Progress' }),
+    Request.countDocuments({ status: 'New' }),
+    Request.countDocuments({
+      status: { $in: ['Pending', 'Under Review', 'Awaiting Client Confirmation', 'Awaiting Client Response'] },
+    }),
+    Request.countDocuments({ status: { $in: ['Accepted', 'In Progress'] } }),
     Request.countDocuments({ status: 'Completed' }),
-    Request.countDocuments({ createdAt: { $gte: sevenDaysAgo } }),
-    Request.countDocuments({ status: 'Under Review' }),
-    Request.countDocuments({ status: 'Awaiting Client Response' }),
     Request.countDocuments({ status: 'Rejected' }),
+    Request.countDocuments({ status: 'Under Review' }),
+    Request.countDocuments({
+      status: { $in: ['Awaiting Client Confirmation', 'Awaiting Client Response'] },
+    }),
     User.countDocuments({ role: USER_ROLES.CLIENT }),
     Message.countDocuments({ receiver: { $in: adminIds }, isRead: false }),
     Request.find()
       .sort({ createdAt: -1 })
-      .limit(6)
+      .limit(8)
       .populate('client', 'name email phone'),
   ]);
 
@@ -224,13 +404,13 @@ export async function getAdminDashboardStats(adminId) {
   return {
     stats: {
       totalRequests,
+      newRequests,
       pendingRequests,
       inProgressRequests,
       completedRequests,
-      newRequests,
-      underReviewRequests,
-      awaitingResponseRequests,
       rejectedRequests,
+      underReviewRequests,
+      awaitingResponseRequests: awaitingConfirmationRequests,
       totalClients,
       unreadMessagesCount,
     },
@@ -243,6 +423,8 @@ export async function getAdminRequests({ adminId, query }) {
     search,
     status,
     category,
+    workType,
+    completionDate,
     sortBy = 'createdAt',
     sortOrder = 'desc',
     page = 1,
@@ -254,25 +436,61 @@ export async function getAdminRequests({ adminId, query }) {
 
   const filter = {};
   if (status && status !== 'All') filter.status = status;
-  if (category && category !== 'All') filter.category = category;
+
+  const selectedType = workType && workType !== 'All' ? workType : category;
+  if (selectedType && selectedType !== 'All') {
+    filter.$and = filter.$and || [];
+    filter.$and.push({
+      $or: [{ 'workDetails.workType': selectedType }, { category: selectedType }],
+    });
+  }
+
+  if (completionDate && !Number.isNaN(Date.parse(completionDate))) {
+    const dayStart = new Date(completionDate);
+    dayStart.setHours(0, 0, 0, 0);
+    const dayEnd = new Date(completionDate);
+    dayEnd.setHours(23, 59, 59, 999);
+
+    filter.$and = filter.$and || [];
+    filter.$and.push({
+      $or: [
+        { assignedDeliveryDate: { $gte: dayStart, $lte: dayEnd } },
+        { preferredDeliveryDate: { $gte: dayStart, $lte: dayEnd } },
+      ],
+    });
+  }
 
   if (search?.trim()) {
     const regex = new RegExp(search.trim(), 'i');
     const matchingClients = await User.find({
       role: USER_ROLES.CLIENT,
-      $or: [{ name: regex }, { email: regex }],
+      $or: [{ name: regex }, { email: regex }, { phone: regex }],
     }).select('_id');
     const clientIds = matchingClients.map((c) => c._id);
 
-    filter.$or = [
-      { requestId: regex },
-      { title: regex },
-      { category: regex },
-      ...(clientIds.length ? [{ client: { $in: clientIds } }] : []),
-    ];
+    filter.$and = filter.$and || [];
+    filter.$and.push({
+      $or: [
+        { requestId: regex },
+        { referenceId: regex },
+        { title: regex },
+        { category: regex },
+        { 'clientInfo.name': regex },
+        { 'clientInfo.phone': regex },
+        { 'clientInfo.whatsappNumber': regex },
+        { 'workDetails.subject': regex },
+        { 'workDetails.topic': regex },
+        ...(clientIds.length ? [{ client: { $in: clientIds } }] : []),
+      ],
+    });
   }
 
-  const allowedSortFields = new Set(['createdAt', 'preferredDeliveryDate', 'assignedDeliveryDate', 'status']);
+  const allowedSortFields = new Set([
+    'createdAt',
+    'preferredDeliveryDate',
+    'assignedDeliveryDate',
+    'status',
+  ]);
   const safeSortField = allowedSortFields.has(sortBy) ? sortBy : 'createdAt';
   const sortDirection = sortOrder === 'asc' ? 1 : -1;
 
@@ -299,7 +517,7 @@ export async function getAdminRequests({ adminId, query }) {
 }
 
 export async function updateRequestStatus({ identifier, adminUser, status, note, rejectionReason }) {
-  const request = await findRequestByIdentifier(identifier);
+  const request = await findRequestByIdentifier(identifier, { includeAdminNotes: true });
 
   if (status === 'Rejected') {
     const reason = (rejectionReason || note || '').trim();
@@ -315,6 +533,7 @@ export async function updateRequestStatus({ identifier, adminUser, status, note,
   request.statusHistory.push({
     status,
     changedBy: adminUser._id,
+    changedByLabel: adminUser.name,
     note: note || (status === 'Rejected' ? request.rejectionReason : `Status updated to ${status}`),
     changedAt: new Date(),
   });
@@ -327,25 +546,33 @@ export async function updateRequestStatus({ identifier, adminUser, status, note,
     assignedDeliveryDate: request.assignedDeliveryDate,
   });
 
-  return findRequestByIdentifier(request._id);
+  return findRequestByIdentifier(request._id, { includeAdminNotes: true });
 }
 
-export async function updateRequestDeliveryDate({ identifier, adminUser, assignedDeliveryDate, note }) {
-  const request = await findRequestByIdentifier(identifier);
+export async function updateRequestDeliveryDate({
+  identifier,
+  adminUser,
+  assignedCompletionDate,
+  assignedDeliveryDate,
+  note,
+}) {
+  const request = await findRequestByIdentifier(identifier, { includeAdminNotes: true });
 
-  const parsedDate = new Date(assignedDeliveryDate);
+  const parsedDate = new Date(assignedCompletionDate || assignedDeliveryDate);
   if (Number.isNaN(parsedDate.getTime())) {
-    throw new ApiError(400, 'Invalid delivery date provided.');
+    throw new ApiError(400, 'Invalid completion date provided.');
   }
 
-  const wasAssigned = Boolean(request.assignedDeliveryDate);
+  const wasAssigned = Boolean(request.assignedDeliveryDate || request.assignedCompletionDate);
   request.assignedDeliveryDate = parsedDate;
+  request.assignedCompletionDate = parsedDate;
   request.statusHistory.push({
     status: request.status,
     changedBy: adminUser._id,
+    changedByLabel: adminUser.name,
     note:
       note ||
-      `${wasAssigned ? 'Updated' : 'Assigned'} delivery date to ${parsedDate.toISOString().split('T')[0]}`,
+      `${wasAssigned ? 'Updated' : 'Assigned'} completion date to ${parsedDate.toISOString().split('T')[0]}`,
     changedAt: new Date(),
   });
 
@@ -357,7 +584,77 @@ export async function updateRequestDeliveryDate({ identifier, adminUser, assigne
     assignedDeliveryDate: request.assignedDeliveryDate,
   });
 
-  return findRequestByIdentifier(request._id);
+  return findRequestByIdentifier(request._id, { includeAdminNotes: true });
+}
+
+export async function updateRequestPricing({
+  identifier,
+  adminUser,
+  finalAmount,
+  pricePerPage,
+  plan,
+  note,
+}) {
+  const request = await findRequestByIdentifier(identifier, { includeAdminNotes: true });
+
+  const resolvedFinal = Number(finalAmount);
+  if (Number.isNaN(resolvedFinal) || resolvedFinal < 0) {
+    throw new ApiError(400, 'Invalid final price amount.');
+  }
+
+  if (plan) {
+    request.pricingPlan = plan;
+    request.pricing.plan = plan;
+  }
+  if (typeof pricePerPage === 'number' && !Number.isNaN(pricePerPage)) {
+    request.pricing.pricePerPage = pricePerPage;
+  }
+
+  const prevFinal = request.pricing?.finalAmount;
+  request.pricing.finalAmount = Math.round(resolvedFinal * 100) / 100;
+
+  request.statusHistory.push({
+    status: request.status,
+    changedBy: adminUser._id,
+    changedByLabel: adminUser.name,
+    note:
+      note ||
+      `${prevFinal !== null && prevFinal !== undefined ? 'Updated' : 'Confirmed'} final price: ₹${request.pricing.finalAmount}`,
+    changedAt: new Date(),
+  });
+
+  await request.save();
+  return findRequestByIdentifier(request._id, { includeAdminNotes: true });
+}
+
+export async function updateRequestAdminNotes({ identifier, adminUser, adminNotes }) {
+  const request = await findRequestByIdentifier(identifier, { includeAdminNotes: true });
+  request.adminNotes = adminNotes || '';
+  await request.save();
+  return findRequestByIdentifier(request._id, { includeAdminNotes: true });
+}
+
+export async function deleteRequestAttachment({ identifier, attachmentId, adminUser }) {
+  const request = await findRequestByIdentifier(identifier, { includeAdminNotes: true });
+  const target = request.attachments.id(attachmentId);
+  if (!target) {
+    throw new ApiError(404, 'Attachment not found.');
+  }
+
+  const removedName = target.originalName || target.fileName || target.filename;
+  deleteStoredFile(target);
+  target.deleteOne();
+
+  request.statusHistory.push({
+    status: request.status,
+    changedBy: adminUser._id,
+    changedByLabel: adminUser.name,
+    note: `Removed attachment: ${removedName}`,
+    changedAt: new Date(),
+  });
+
+  await request.save();
+  return findRequestByIdentifier(request._id, { includeAdminNotes: true });
 }
 
 export async function rejectWritingRequest({ identifier, adminUser, reason }) {
@@ -397,7 +694,7 @@ export async function getAdminClients({ query }) {
         _id: '$client',
         totalRequests: { $sum: 1 },
         pendingRequests: {
-          $sum: { $cond: [{ $eq: ['$status', 'Pending'] }, 1, 0] },
+          $sum: { $cond: [{ $in: ['$status', ['New', 'Pending']] }, 1, 0] },
         },
         inProgressRequests: {
           $sum: { $cond: [{ $eq: ['$status', 'In Progress'] }, 1, 0] },

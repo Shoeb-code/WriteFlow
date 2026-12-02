@@ -130,18 +130,18 @@ export default function Footer() {
               ) : (
                 <>
                   <li>
-                    <Link to="/login" className="transition-colors hover:text-white">
-                      Login
-                    </Link>
-                  </li>
-                  <li>
                     <Link to="/register" className="transition-colors hover:text-white">
-                      Register
+                      Submit Work Request
                     </Link>
                   </li>
                   <li>
-                    <Link to="/client/dashboard" className="transition-colors hover:text-white">
-                      Client Dashboard
+                    <Link to="/pricing" className="transition-colors hover:text-white">
+                      Pricing Plans
+                    </Link>
+                  </li>
+                  <li>
+                    <Link to="/login" className="transition-colors hover:text-white">
+                      Admin Login
                     </Link>
                   </li>
                 </>

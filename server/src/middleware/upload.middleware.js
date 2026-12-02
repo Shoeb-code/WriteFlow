@@ -5,41 +5,19 @@ import multer from 'multer';
 import ApiError from '../utils/ApiError.js';
 import { isCloudinaryConfigured, uploadToCloudinary } from '../config/cloudinary.js';
 
-const uploadsDir = path.resolve(process.cwd(), 'uploads');
+export const uploadsDir = path.resolve(process.cwd(), 'uploads');
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
-const ALLOWED_EXTENSIONS = new Set([
-  '.pdf',
-  '.doc',
-  '.docx',
-  '.txt',
-  '.md',
-  '.rtf',
-  '.csv',
-  '.xls',
-  '.xlsx',
-  '.png',
-  '.jpg',
-  '.jpeg',
-  '.webp',
-]);
+const ALLOWED_EXTENSIONS = new Set(['.pdf', '.doc', '.docx', '.jpg', '.jpeg', '.png']);
 
 const ALLOWED_MIME_TYPES = new Set([
   'application/pdf',
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'text/plain',
-  'text/markdown',
-  'application/rtf',
-  'text/rtf',
-  'text/csv',
-  'application/vnd.ms-excel',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'image/png',
   'image/jpeg',
-  'image/webp',
+  'image/png',
 ]);
 
 const storage = multer.diskStorage({
@@ -59,7 +37,7 @@ const fileFilter = (_req, file, cb) => {
     return cb(
       new ApiError(
         400,
-        `Unsupported file type (${file.originalname}). Allowed: PDF, DOC, DOCX, TXT, MD, RTF, CSV, XLS, XLSX, PNG, JPG, WEBP.`
+        `Unsupported file type (${file.originalname}). Allowed formats: PDF, DOC, DOCX, JPG, PNG.`
       )
     );
   }
@@ -77,7 +55,6 @@ export const uploadAttachments = multer({
 
 /**
  * Normalizes uploaded multer files into attachment metadata objects.
- * Uses Cloudinary if credentials are configured, otherwise serves from local /uploads.
  */
 export async function processUploadedFiles(files = []) {
   if (!files || files.length === 0) {
@@ -94,22 +71,38 @@ export async function processUploadedFiles(files = []) {
       processed.push({
         filename: result.public_id,
         originalName: file.originalname,
+        fileName: file.originalname,
         mimeType: file.mimetype,
+        fileType: file.mimetype,
         size: file.size,
         url: result.secure_url,
+        fileUrl: result.secure_url,
         storage: 'cloudinary',
       });
     } else {
+      const localUrl = `/uploads/${file.filename}`;
       processed.push({
         filename: file.filename,
         originalName: file.originalname,
+        fileName: file.originalname,
         mimeType: file.mimetype,
+        fileType: file.mimetype,
         size: file.size,
-        url: `/uploads/${file.filename}`,
+        url: localUrl,
+        fileUrl: localUrl,
         storage: 'local',
       });
     }
   }
 
   return processed;
+}
+
+export function deleteStoredFile(attachment) {
+  if (!attachment || attachment.storage !== 'local' || !attachment.filename) return;
+  const safeBasename = path.basename(attachment.filename);
+  const fullPath = path.join(uploadsDir, safeBasename);
+  if (fs.existsSync(fullPath)) {
+    fs.unlink(fullPath, () => {});
+  }
 }

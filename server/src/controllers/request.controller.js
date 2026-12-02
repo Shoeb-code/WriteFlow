@@ -6,19 +6,38 @@ import {
   createWritingRequest,
   findRequestByIdentifier,
   getClientRequests,
+  getPublicRequestByReference,
 } from '../services/request.service.js';
 
 export const createRequest = asyncHandler(async (req, res) => {
   const attachments = await processUploadedFiles(req.files || []);
-  const request = await createWritingRequest({
-    clientUser: req.user,
+  const result = await createWritingRequest({
+    clientUser: req.user || null,
     payload: req.body,
     attachments,
   });
 
-  res
-    .status(201)
-    .json(new ApiResponse(201, { request }, 'Writing request submitted successfully'));
+  res.status(201).json(
+    new ApiResponse(
+      201,
+      {
+        request: result.request,
+        referenceId: result.referenceId,
+        trackingToken: result.trackingToken,
+      },
+      'Your work request has been submitted successfully!'
+    )
+  );
+});
+
+export const getRequestByReference = asyncHandler(async (req, res) => {
+  const trackingToken = req.query.token || req.headers['x-tracking-token'];
+  const summary = await getPublicRequestByReference({
+    referenceId: req.params.referenceId,
+    trackingToken,
+  });
+
+  res.status(200).json(new ApiResponse(200, { request: summary }, 'Request status fetched'));
 });
 
 export const getMyRequests = asyncHandler(async (req, res) => {

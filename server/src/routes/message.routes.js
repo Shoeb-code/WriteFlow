@@ -12,16 +12,15 @@ import { sendMessageSchema } from '../validators/request.validator.js';
 
 const router = Router();
 
-router.use(authenticate);
-
-router.get('/requests/:requestId/messages', listMessages);
+router.get('/requests/:requestId/messages', authenticate, listMessages);
 router.post(
   '/requests/:requestId/messages',
+  authenticate,
   uploadAttachments,
   validateBody(sendMessageSchema),
   createMessage
 );
-router.patch('/requests/:requestId/messages/read-all', readAllMessages);
-router.patch('/messages/:messageId/read', readMessage);
+router.patch('/requests/:requestId/messages/read-all', authenticate, readAllMessages);
+router.patch('/messages/:messageId/read', authenticate, readMessage);
 
 export default router;

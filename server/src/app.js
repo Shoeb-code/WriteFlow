@@ -9,6 +9,7 @@ import authRoutes from './routes/auth.routes.js';
 import requestRoutes from './routes/request.routes.js';
 import adminRoutes from './routes/admin.routes.js';
 import messageRoutes from './routes/message.routes.js';
+import { authenticate } from './middleware/auth.middleware.js';
 import { errorHandler, notFoundHandler } from './middleware/error.middleware.js';
 
 const app = express();
@@ -44,8 +45,8 @@ app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 app.use(cookieParser());
 
-// Serve uploaded attachments
-app.use('/uploads', express.static(path.resolve(process.cwd(), 'uploads')));
+// Serve uploaded attachments only to authenticated users (prevents unauthorized public file access)
+app.use('/uploads', authenticate, express.static(path.resolve(process.cwd(), 'uploads')));
 
 // Health check
 app.get('/api/health', (_req, res) => {
@@ -58,9 +59,9 @@ app.get('/api/health', (_req, res) => {
 
 // API Routes
 app.use('/api/auth', authRoutes);
-app.use('/api', messageRoutes);
 app.use('/api/requests', requestRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api', messageRoutes);
 
 // Error handling
 app.use(notFoundHandler);

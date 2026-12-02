@@ -1,20 +1,151 @@
 export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 export const SERVER_BASE_URL = API_URL.replace(/\/api\/?$/, '');
 
-export const WRITING_CATEGORIES = [
-  'Blog Writing',
+export const WORK_TYPES = [
+  'Assignment',
+  'Notebook Work',
+  'Lab File',
+  'Practical File',
+  'Project Work',
+  'Research Work',
+  'Report Writing',
   'Article Writing',
-  'Content Writing',
-  'Academic Writing',
-  'Technical Writing',
-  'Research Writing',
   'Other',
 ];
 
+export const WRITING_CATEGORIES = WORK_TYPES;
+
+export const WORK_TYPE_DESCRIPTIONS = {
+  Assignment: 'Coursework, essays, and structured academic assignments.',
+  'Notebook Work': 'Cleanly written or formatted subject notebook work.',
+  'Lab File': 'Experiment records, observations, and lab documentation.',
+  'Practical File': 'Practical records, procedures, and viva-ready files.',
+  'Project Work': 'Academic or technical project reports and documentation.',
+  'Research Work': 'Literature reviews, research papers, and structured studies.',
+  'Report Writing': 'Analytical, academic, or business reports.',
+  'Article Writing': 'Well-structured articles and long-form editorial content.',
+  Other: 'Custom writing or academic documentation requirements.',
+};
+
+export const WORK_TYPE_FIELDS = {
+  Assignment: {
+    showSubject: true,
+    showCourse: true,
+    showInstitution: true,
+    showSemester: true,
+    topicLabel: 'Topic / Assignment Title',
+    showNumberOfSubjects: true,
+    showExperiments: false,
+    showNotebookType: false,
+    showFormat: true,
+  },
+  'Notebook Work': {
+    showSubject: true,
+    showCourse: true,
+    showInstitution: true,
+    showSemester: true,
+    topicLabel: 'Notebook Subject / Unit Covered',
+    showNumberOfSubjects: true,
+    showExperiments: false,
+    showNotebookType: true,
+    showFormat: true,
+  },
+  'Lab File': {
+    showSubject: true,
+    showCourse: true,
+    showInstitution: true,
+    showSemester: true,
+    topicLabel: 'Lab File Title / Subject Area',
+    showNumberOfSubjects: false,
+    showExperiments: true,
+    showNotebookType: false,
+    showFormat: true,
+  },
+  'Practical File': {
+    showSubject: true,
+    showCourse: true,
+    showInstitution: true,
+    showSemester: true,
+    topicLabel: 'Practical File Title',
+    showNumberOfSubjects: false,
+    showExperiments: true,
+    showNotebookType: false,
+    showFormat: true,
+  },
+  'Project Work': {
+    showSubject: true,
+    showCourse: true,
+    showInstitution: true,
+    showSemester: true,
+    topicLabel: 'Project Title',
+    showNumberOfSubjects: false,
+    showExperiments: false,
+    showNotebookType: false,
+    showFormat: true,
+  },
+  'Research Work': {
+    showSubject: true,
+    showCourse: true,
+    showInstitution: true,
+    showSemester: true,
+    topicLabel: 'Research Topic / Paper Title',
+    showNumberOfSubjects: false,
+    showExperiments: false,
+    showNotebookType: false,
+    showFormat: true,
+  },
+  'Report Writing': {
+    showSubject: true,
+    showCourse: false,
+    showInstitution: true,
+    showSemester: false,
+    topicLabel: 'Report Title / Subject',
+    showNumberOfSubjects: false,
+    showExperiments: false,
+    showNotebookType: false,
+    showFormat: false,
+  },
+  'Article Writing': {
+    showSubject: false,
+    showCourse: false,
+    showInstitution: false,
+    showSemester: false,
+    topicLabel: 'Article Topic / Headline',
+    showNumberOfSubjects: false,
+    showExperiments: false,
+    showNotebookType: false,
+    showFormat: false,
+  },
+  Other: {
+    showSubject: true,
+    showCourse: false,
+    showInstitution: false,
+    showSemester: false,
+    topicLabel: 'Work Title / Topic',
+    showNumberOfSubjects: false,
+    showExperiments: false,
+    showNotebookType: false,
+    showFormat: true,
+  },
+};
+
+export function mapServiceCategoryToWorkType(category = '') {
+  const map = {
+    'Academic Writing': 'Assignment',
+    'Research Writing': 'Research Work',
+    'Content Writing': 'Report Writing',
+    'Blog Writing': 'Article Writing',
+    'Article Writing': 'Article Writing',
+    'Technical Writing': 'Project Work',
+  };
+  if (WORK_TYPES.includes(category)) return category;
+  return map[category] || 'Assignment';
+}
+
 export const REQUEST_STATUSES = [
-  'Pending',
+  'New',
   'Under Review',
-  'Awaiting Client Response',
+  'Awaiting Client Confirmation',
   'Accepted',
   'In Progress',
   'Completed',
@@ -22,21 +153,29 @@ export const REQUEST_STATUSES = [
 ];
 
 export const STATUS_STYLES = {
+  New: {
+    badge: 'bg-sky-50 text-sky-700 border-sky-200',
+    dot: 'bg-sky-500',
+  },
   Pending: {
     badge: 'bg-amber-50 text-amber-700 border-amber-200',
     dot: 'bg-amber-500',
   },
   'Under Review': {
-    badge: 'bg-sky-50 text-sky-700 border-sky-200',
-    dot: 'bg-sky-500',
+    badge: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+    dot: 'bg-indigo-500',
+  },
+  'Awaiting Client Confirmation': {
+    badge: 'bg-orange-50 text-orange-700 border-orange-200',
+    dot: 'bg-orange-500',
   },
   'Awaiting Client Response': {
     badge: 'bg-orange-50 text-orange-700 border-orange-200',
     dot: 'bg-orange-500',
   },
   Accepted: {
-    badge: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-    dot: 'bg-indigo-500',
+    badge: 'bg-teal-50 text-teal-700 border-teal-200',
+    dot: 'bg-teal-500',
   },
   'In Progress': {
     badge: 'bg-blue-50 text-blue-700 border-blue-200',
@@ -52,7 +191,6 @@ export const STATUS_STYLES = {
   },
 };
 
-// Initially 250 words per page; kept centralized so admin configuration can adjust it later.
 export const WORDS_PER_PAGE = 250;
 
 export const CURRENCY_SYMBOL = '₹';
@@ -124,6 +262,25 @@ export const PRICING_PLANS = [
   },
 ];
 
+export const REQUEST_PRICING_OPTIONS = [
+  ...PRICING_PLANS.map((p) => ({
+    id: p.id,
+    name: p.name,
+    subtitle: p.tagline,
+    pricePerPage: p.pricePerPage,
+    label: `${p.name} – ₹${p.pricePerPage} per page`,
+    badge: p.badge,
+  })),
+  {
+    id: 'Not Sure',
+    name: 'Not Sure – Let Admin Suggest',
+    subtitle: 'Our team will review your requirements and confirm the best rate.',
+    pricePerPage: 0,
+    label: 'Not Sure – Let Admin Suggest',
+    badge: null,
+  },
+];
+
 export const DELIVERY_TIMELINE_ESTIMATES = [
   { range: '1–5 pages', minPages: 1, maxPages: 5, estimate: '1–2 days', minDays: 1, maxDays: 2 },
   { range: '6–10 pages', minPages: 6, maxPages: 10, estimate: '2–3 days', minDays: 2, maxDays: 3 },
@@ -167,18 +324,15 @@ export function estimateDeliveryTimeline(pages = 1) {
   };
 }
 
-export function calculateQuote({
-  pricingPlan = 'Standard',
-  pages = 1,
-}) {
-  const plan = PRICING_PLANS.find((p) => p.id === pricingPlan) || PRICING_PLANS[1];
+export function calculateQuote({ pricingPlan = 'Standard', pages = 1 }) {
+  const matched = REQUEST_PRICING_OPTIONS.find((p) => p.id === pricingPlan) || REQUEST_PRICING_OPTIONS[1];
   const safePages = Math.max(1, Math.min(2000, Math.floor(Number(pages) || 1)));
   const wordCount = safePages * WORDS_PER_PAGE;
-  const total = safePages * plan.pricePerPage;
+  const total = safePages * matched.pricePerPage;
   const deliveryEstimate = estimateDeliveryTimeline(safePages);
 
   return {
-    plan,
+    plan: matched,
     pages: safePages,
     wordCount,
     basePrice: total,
@@ -188,10 +342,43 @@ export function calculateQuote({
   };
 }
 
-export function resolveAttachmentUrl(attachment) {
-  if (!attachment?.url) return '#';
-  if (attachment.url.startsWith('http://') || attachment.url.startsWith('https://')) {
-    return attachment.url;
+export function normalizeIndianPhone(rawValue = '') {
+  if (typeof rawValue !== 'string') return null;
+  const digits = rawValue.replace(/[\s\-().]/g, '');
+  let localTen = digits;
+  if (digits.startsWith('+91')) {
+    localTen = digits.slice(3);
+  } else if (digits.startsWith('91') && digits.length === 12) {
+    localTen = digits.slice(2);
+  } else if (digits.startsWith('0') && digits.length === 11) {
+    localTen = digits.slice(1);
   }
-  return `${SERVER_BASE_URL}${attachment.url}`;
+
+  if (!/^[6-9]\d{9}$/.test(localTen)) {
+    return null;
+  }
+
+  return `+91${localTen}`;
+}
+
+export function toTelHref(phone = '') {
+  const normalized = normalizeIndianPhone(phone);
+  return normalized ? `tel:${normalized}` : `tel:${phone.replace(/\s+/g, '')}`;
+}
+
+export function toWhatsAppHref(phone = '', message = '') {
+  const normalized = normalizeIndianPhone(phone);
+  if (!normalized) return null;
+  const digits = normalized.replace('+', '');
+  const query = message ? `?text=${encodeURIComponent(message)}` : '';
+  return `https://wa.me/${digits}${query}`;
+}
+
+export function resolveAttachmentUrl(attachment) {
+  const rawUrl = attachment?.url || attachment?.fileUrl;
+  if (!rawUrl) return '#';
+  if (rawUrl.startsWith('http://') || rawUrl.startsWith('https://')) {
+    return rawUrl;
+  }
+  return `${SERVER_BASE_URL}${rawUrl}`;
 }

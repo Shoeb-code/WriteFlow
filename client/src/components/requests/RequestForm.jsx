@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Check, FileUp, IndianRupee, Paperclip, Trash2 } from 'lucide-react';
+import { useAuth } from '../../hooks/useAuth';
 import Button from '../common/Button';
 import Input from '../common/Input';
 import {
@@ -13,6 +14,7 @@ import {
 import { formatFileSize } from '../../utils/formatDate';
 
 export default function RequestForm({ onSubmit, isSubmitting = false, initialQuote = null }) {
+  const { user } = useAuth();
   const [selectedFiles, setSelectedFiles] = useState([]);
 
   const minDate = new Date().toISOString().split('T')[0];
@@ -77,11 +79,17 @@ export default function RequestForm({ onSubmit, isSubmitting = false, initialQuo
 
   const submitForm = async (values) => {
     const formData = new FormData();
+    if (user?.name) formData.append('name', user.name);
+    if (user?.phone) formData.append('phone', user.phone);
     formData.append('title', values.title);
+    formData.append('topic', values.title);
+    formData.append('workType', values.category);
     formData.append('category', values.category);
     formData.append('pricingPlan', values.pricingPlan);
+    formData.append('numberOfPages', String(values.pages));
     formData.append('pages', String(values.pages));
     formData.append('wordCount', String(values.wordCount));
+    formData.append('preferredCompletionDate', values.preferredDeliveryDate);
     formData.append('preferredDeliveryDate', values.preferredDeliveryDate);
     formData.append('description', values.description);
     formData.append('additionalInstructions', values.additionalInstructions || '');

@@ -151,9 +151,9 @@ export default function Login() {
 
           <div className="space-y-2 text-center text-sm text-slate-600">
             <p>
-              New client on WriteFlow?{' '}
+              Need to submit a writing request?{' '}
               <Link to="/register" className="font-semibold text-blue-600 hover:text-blue-700">
-                Create an account
+                Submit Work Request
               </Link>
             </p>
             <p>

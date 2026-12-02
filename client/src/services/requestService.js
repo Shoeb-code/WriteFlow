@@ -1,10 +1,17 @@
 import api from './api';
 
 export const requestService = {
-  // Client APIs
+  // Public & Client Request APIs
   async createRequest(formData) {
     const { data } = await api.post('/requests', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return data.data;
+  },
+
+  async getReferenceStatus(referenceId, token) {
+    const { data } = await api.get(`/requests/reference/${encodeURIComponent(referenceId)}`, {
+      params: { token },
     });
     return data.data;
   },
@@ -41,7 +48,24 @@ export const requestService = {
   },
 
   async updateDeliveryDate(requestId, payload) {
-    const { data } = await api.patch(`/admin/requests/${requestId}/delivery-date`, payload);
+    const { data } = await api.patch(`/admin/requests/${requestId}/deadline`, payload);
+    return data.data;
+  },
+
+  async updatePricing(requestId, payload) {
+    const { data } = await api.patch(`/admin/requests/${requestId}/pricing`, payload);
+    return data.data;
+  },
+
+  async updateAdminNotes(requestId, payload) {
+    const { data } = await api.patch(`/admin/requests/${requestId}/notes`, payload);
+    return data.data;
+  },
+
+  async deleteAttachment(requestId, attachmentId) {
+    const { data } = await api.delete(
+      `/admin/requests/${requestId}/attachments/${attachmentId}`
+    );
     return data.data;
   },
 
@@ -55,7 +79,7 @@ export const requestService = {
     return data.data;
   },
 
-  // Messaging APIs
+  // Messaging APIs (for legacy client-account requests)
   async getMessages(requestId) {
     const { data } = await api.get(`/requests/${requestId}/messages`);
     return data.data;

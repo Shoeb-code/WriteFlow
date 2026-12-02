@@ -14,9 +14,12 @@ export async function getRequestMessages({ identifier, currentUser }) {
     .populate('sender', 'name email role')
     .populate('receiver', 'name email role');
 
+  const clientId = request.client?._id;
   const unreadFilter =
     currentUser.role === USER_ROLES.ADMIN
-      ? { request: request._id, sender: request.client._id, isRead: false }
+      ? clientId
+        ? { request: request._id, sender: clientId, isRead: false }
+        : { request: request._id, sender: null, isRead: false }
       : { request: request._id, receiver: currentUser._id, isRead: false };
 
   const unreadCount = await Message.countDocuments(unreadFilter);
@@ -47,6 +50,12 @@ export async function sendRequestMessage({ identifier, currentUser, text, attach
     }
     receiverId = adminUser._id;
   } else {
+    if (!request.client?._id) {
+      throw new ApiError(
+        400,
+        'This request was submitted without a client portal account. Please contact the client via phone or WhatsApp.'
+      );
+    }
     receiverId = request.client._id;
   }
 
@@ -102,9 +111,12 @@ export async function markAllRequestMessagesRead({ identifier, currentUser }) {
   const request = await findRequestByIdentifier(identifier);
   assertRequestAccess(request, currentUser);
 
+  const clientId = request.client?._id;
   const filter =
     currentUser.role === USER_ROLES.ADMIN
-      ? { request: request._id, sender: request.client._id, isRead: false }
+      ? clientId
+        ? { request: request._id, sender: clientId, isRead: false }
+        : { request: request._id, sender: null, isRead: false }
       : { request: request._id, receiver: currentUser._id, isRead: false };
 
   const result = await Message.updateMany(filter, {

@@ -49,17 +49,16 @@ export default function FinalCTA() {
                 <>
                   <Link
                     to="/register"
-                    state={{ redirectTo: '/client/requests/new' }}
                     className="inline-flex items-center gap-2 rounded-md bg-white px-6 py-3.5 text-sm font-semibold text-slate-900 transition-colors hover:bg-[#FAF8F5]"
                   >
                     Start Your Request
                     <ArrowRight className="h-4 w-4" />
                   </Link>
                   <Link
-                    to="/register"
+                    to="/pricing"
                     className="inline-flex items-center gap-2 rounded-md border border-slate-500 px-6 py-3.5 text-sm font-medium text-white transition-colors hover:border-white hover:bg-white/10"
                   >
-                    Create an Account
+                    Explore Pricing
                   </Link>
                 </>
               )}

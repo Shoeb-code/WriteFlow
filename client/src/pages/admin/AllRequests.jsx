@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
 import { requestService } from '../../services/requestService';
-import { REQUEST_STATUSES, WRITING_CATEGORIES } from '../../utils/constants';
+import { REQUEST_STATUSES, WORK_TYPES } from '../../utils/constants';
 import Loader from '../../components/common/Loader';
 import RequestTable from '../../components/requests/RequestTable';
 
@@ -13,7 +13,8 @@ export default function AllRequests() {
   const [filters, setFilters] = useState({
     search: '',
     status: 'All',
-    category: 'All',
+    workType: 'All',
+    completionDate: '',
     sortBy: 'createdAt',
     sortOrder: 'desc',
     page: 1,
@@ -25,7 +26,8 @@ export default function AllRequests() {
       const data = await requestService.getAdminRequests({
         search: filters.search,
         status: filters.status,
-        category: filters.category,
+        workType: filters.workType,
+        completionDate: filters.completionDate,
         sortBy: filters.sortBy,
         sortOrder: filters.sortOrder,
         page: filters.page,
@@ -57,29 +59,44 @@ export default function AllRequests() {
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
         <div>
-          <h2 className="text-lg font-semibold text-slate-900">All Client Requests</h2>
+          <h2 className="text-lg font-semibold text-slate-900">All Client Work Requests</h2>
           <p className="text-sm text-slate-500">
-            Showing {requests.length} of {pagination.total} total writing requests
+            Showing {requests.length} of {pagination.total} total requests
           </p>
         </div>
       </div>
 
       {/* Search, Filter & Sort Controls */}
-      <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:grid-cols-2 lg:grid-cols-5">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
             value={filters.search}
             onChange={(e) => updateFilter('search', e.target.value)}
-            placeholder="Search ID, title, client..."
+            placeholder="Search name, phone, reference ID..."
             className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
           />
         </div>
 
         <select
+          value={filters.workType}
+          onChange={(e) => updateFilter('workType', e.target.value)}
+          aria-label="Filter by work type"
+          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+        >
+          <option value="All">All Work Types</option>
+          {WORK_TYPES.map((type) => (
+            <option key={type} value={type}>
+              {type}
+            </option>
+          ))}
+        </select>
+
+        <select
           value={filters.status}
           onChange={(e) => updateFilter('status', e.target.value)}
+          aria-label="Filter by status"
           className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
         >
           <option value="All">All Statuses</option>
@@ -90,18 +107,26 @@ export default function AllRequests() {
           ))}
         </select>
 
-        <select
-          value={filters.category}
-          onChange={(e) => updateFilter('category', e.target.value)}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
-        >
-          <option value="All">All Categories</option>
-          {WRITING_CATEGORIES.map((category) => (
-            <option key={category} value={category}>
-              {category}
-            </option>
-          ))}
-        </select>
+        <div className="relative flex items-center">
+          <Calendar className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400" />
+          <input
+            type="date"
+            value={filters.completionDate}
+            onChange={(e) => updateFilter('completionDate', e.target.value)}
+            aria-label="Filter by completion date"
+            className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-8 text-sm text-slate-700 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+          />
+          {filters.completionDate && (
+            <button
+              type="button"
+              onClick={() => updateFilter('completionDate', '')}
+              className="absolute right-2 rounded p-0.5 text-slate-400 hover:text-slate-700"
+              aria-label="Clear completion date filter"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
 
         <select
           value={`${filters.sortBy}:${filters.sortOrder}`}
@@ -109,17 +134,18 @@ export default function AllRequests() {
             const [sortBy, sortOrder] = e.target.value.split(':');
             setFilters((prev) => ({ ...prev, sortBy, sortOrder, page: 1 }));
           }}
+          aria-label="Sort requests"
           className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
         >
-          <option value="createdAt:desc">Submission Date (Newest)</option>
-          <option value="createdAt:asc">Submission Date (Oldest)</option>
+          <option value="createdAt:desc">Newest Requests First</option>
+          <option value="createdAt:asc">Oldest Requests First</option>
           <option value="preferredDeliveryDate:asc">Preferred Date (Soonest)</option>
-          <option value="assignedDeliveryDate:asc">Assigned Delivery (Soonest)</option>
+          <option value="assignedDeliveryDate:asc">Assigned Date (Soonest)</option>
         </select>
       </div>
 
       {loading ? (
-        <Loader label="Loading writing requests..." />
+        <Loader label="Loading work requests..." />
       ) : (
         <>
           <RequestTable requests={requests} isAdmin basePath="/admin/requests" />

@@ -4,9 +4,7 @@ import { formatDateTime } from '../../utils/formatDate';
 
 export default function RequestTimeline({ history = [] }) {
   if (!history.length) {
-    return (
-      <p className="text-sm text-slate-500">No status activity recorded yet.</p>
-    );
+    return <p className="text-sm text-slate-500">No status activity recorded yet.</p>;
   }
 
   const ordered = [...history].reverse();
@@ -30,9 +28,12 @@ export default function RequestTimeline({ history = [] }) {
 
           {entry.note && <p className="mt-1.5 text-sm text-slate-700">{entry.note}</p>}
 
-          {entry.changedBy && (
+          {(entry.changedBy || entry.changedByLabel) && (
             <p className="mt-1 text-xs text-slate-400">
-              Updated by {entry.changedBy.name} ({entry.changedBy.role})
+              Updated by{' '}
+              {entry.changedBy
+                ? `${entry.changedBy.name} (${entry.changedBy.role})`
+                : entry.changedByLabel}
             </p>
           )}
         </li>

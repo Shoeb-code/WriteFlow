@@ -3,19 +3,44 @@ import {
   createRequest,
   getMyRequests,
   getRequestById,
+  getRequestByReference,
 } from '../controllers/request.controller.js';
-import { authenticate } from '../middleware/auth.middleware.js';
+import { authenticate, optionalAuthenticate } from '../middleware/auth.middleware.js';
 import { requireClient } from '../middleware/admin.middleware.js';
+import { createRateLimiter } from '../middleware/rateLimit.middleware.js';
 import { uploadAttachments } from '../middleware/upload.middleware.js';
 import { validateBody } from '../middleware/validate.middleware.js';
-import { createRequestSchema } from '../validators/request.validator.js';
+import { createWorkRequestSchema } from '../validators/request.validator.js';
 
 const router = Router();
 
-router.use(authenticate);
+const publicRequestRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 20,
+  message: 'Too many submissions from this IP. Please wait a few minutes before trying again.',
+});
 
-router.post('/', requireClient, uploadAttachments, validateBody(createRequestSchema), createRequest);
-router.get('/my-requests', requireClient, getMyRequests);
-router.get('/:requestId', getRequestById);
+const referenceLookupRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 60,
+  message: 'Too many status lookup attempts. Please wait a few minutes.',
+});
+
+// Public work request submission (no client account required)
+router.post(
+  '/',
+  publicRequestRateLimiter,
+  optionalAuthenticate,
+  uploadAttachments,
+  validateBody(createWorkRequestSchema),
+  createRequest
+);
+
+// Public privacy-protected reference lookup (requires valid tracking token)
+router.get('/reference/:referenceId', referenceLookupRateLimiter, getRequestByReference);
+
+// Authenticated legacy client portal endpoints
+router.get('/my-requests', authenticate, requireClient, getMyRequests);
+router.get('/:requestId', authenticate, getRequestById);
 
 export default router;
