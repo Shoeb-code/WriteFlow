@@ -1,0 +1,83 @@
+import api from './api';
+
+export const requestService = {
+  // Client APIs
+  async createRequest(formData) {
+    const { data } = await api.post('/requests', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return data.data;
+  },
+
+  async getMyRequests(params = {}) {
+    const { data } = await api.get('/requests/my-requests', { params });
+    return data.data;
+  },
+
+  async getRequestDetails(requestId) {
+    const { data } = await api.get(`/requests/${requestId}`);
+    return data.data;
+  },
+
+  // Admin APIs
+  async getAdminDashboard() {
+    const { data } = await api.get('/admin/dashboard');
+    return data.data;
+  },
+
+  async getAdminRequests(params = {}) {
+    const { data } = await api.get('/admin/requests', { params });
+    return data.data;
+  },
+
+  async getAdminRequestDetails(requestId) {
+    const { data } = await api.get(`/admin/requests/${requestId}`);
+    return data.data;
+  },
+
+  async updateRequestStatus(requestId, payload) {
+    const { data } = await api.patch(`/admin/requests/${requestId}/status`, payload);
+    return data.data;
+  },
+
+  async updateDeliveryDate(requestId, payload) {
+    const { data } = await api.patch(`/admin/requests/${requestId}/delivery-date`, payload);
+    return data.data;
+  },
+
+  async rejectRequest(requestId, payload) {
+    const { data } = await api.post(`/admin/requests/${requestId}/reject`, payload);
+    return data.data;
+  },
+
+  async getClients(params = {}) {
+    const { data } = await api.get('/admin/clients', { params });
+    return data.data;
+  },
+
+  // Messaging APIs
+  async getMessages(requestId) {
+    const { data } = await api.get(`/requests/${requestId}/messages`);
+    return data.data;
+  },
+
+  async sendMessage(requestId, payload) {
+    const isFormData = payload instanceof FormData;
+    const { data } = await api.post(
+      `/requests/${requestId}/messages`,
+      payload,
+      isFormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : undefined
+    );
+    return data.data;
+  },
+
+  async markMessageRead(messageId) {
+    const { data } = await api.patch(`/messages/${messageId}/read`);
+    return data.data;
+  },
+
+  async markAllMessagesRead(requestId) {
+    const { data } = await api.patch(`/requests/${requestId}/messages/read-all`);
+    return data.data;
+  },
+};
