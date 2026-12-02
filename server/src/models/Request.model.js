@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { PRICING_PLAN_NAMES, REQUEST_STATUSES, WRITING_CATEGORIES } from '../utils/constants.js';
+import { ALL_SUPPORTED_PRICING_PLANS, REQUEST_STATUSES, WRITING_CATEGORIES } from '../utils/constants.js';
 
 const attachmentSchema = new mongoose.Schema(
   {
@@ -90,7 +90,7 @@ const requestSchema = new mongoose.Schema(
     pricingPlan: {
       type: String,
       enum: {
-        values: PRICING_PLAN_NAMES,
+        values: ALL_SUPPORTED_PRICING_PLANS,
         message: 'Invalid pricing plan',
       },
       default: 'Standard',

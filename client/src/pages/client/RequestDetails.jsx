@@ -11,7 +11,7 @@ import {
   Paperclip,
 } from 'lucide-react';
 import { requestService } from '../../services/requestService';
-import { formatINR, resolveAttachmentUrl } from '../../utils/constants';
+import { formatINR, resolveAttachmentUrl, WORDS_PER_PAGE } from '../../utils/constants';
 import { formatDate, formatDateTime, formatFileSize } from '../../utils/formatDate';
 import Loader from '../../components/common/Loader';
 import StatusBadge from '../../components/common/StatusBadge';
@@ -188,7 +188,7 @@ export default function ClientRequestDetails() {
               <div className="flex justify-between">
                 <span className="text-slate-500">Pages</span>
                 <span className="font-medium text-slate-900">
-                  {request.pages || Math.max(1, Math.ceil((request.wordCount || 275) / 275))} page(s)
+                  {request.pages || Math.max(1, Math.ceil((request.wordCount || WORDS_PER_PAGE) / WORDS_PER_PAGE))} page(s)
                 </span>
               </div>
               {request.estimatedPrice > 0 && (

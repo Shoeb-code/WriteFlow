@@ -4,7 +4,7 @@ import Message from '../models/Message.model.js';
 import User from '../models/User.model.js';
 import ApiError from '../utils/ApiError.js';
 import { generateRequestId } from '../utils/generateRequestId.js';
-import { calculateServerQuote, USER_ROLES } from '../utils/constants.js';
+import { calculateServerQuote, USER_ROLES, WORDS_PER_PAGE } from '../utils/constants.js';
 import notificationService from './notification.service.js';
 
 async function createUniqueRequestId() {
@@ -93,12 +93,11 @@ export async function createWritingRequest({ clientUser, payload, attachments })
     throw new ApiError(400, 'Invalid preferred delivery date.');
   }
 
-  const computedPages = payload.pages || Math.max(1, Math.ceil(Number(payload.wordCount) / 275));
+  const computedPages =
+    payload.pages || Math.max(1, Math.ceil(Number(payload.wordCount) / WORDS_PER_PAGE));
   const quote = calculateServerQuote({
     pricingPlan: payload.pricingPlan,
     pages: computedPages,
-    category: payload.category,
-    preferredDeliveryDate: preferredDate,
   });
 
   const request = await Request.create({

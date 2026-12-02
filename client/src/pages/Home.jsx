@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import Navbar from '../components/homepage/Navbar';
 import HeroSection from '../components/homepage/HeroSection';
 import TrustSection from '../components/homepage/TrustSection';
@@ -11,6 +13,19 @@ import FinalCTA from '../components/homepage/FinalCTA';
 import Footer from '../components/homepage/Footer';
 
 export default function Home() {
+  const location = useLocation();
+
+  useEffect(() => {
+    document.title = 'WriteFlow – Your Writing Request Management Platform';
+    if (location.hash) {
+      const id = location.hash.replace('#', '');
+      const el = document.getElementById(id);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+  }, [location.hash]);
+
   return (
     <div className="min-h-screen bg-white text-slate-900 antialiased">
       <Navbar />

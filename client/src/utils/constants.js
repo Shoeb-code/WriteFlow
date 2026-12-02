@@ -52,11 +52,12 @@ export const STATUS_STYLES = {
   },
 };
 
-export const WORDS_PER_PAGE = 275;
+// Initially 250 words per page; kept centralized so admin configuration can adjust it later.
+export const WORDS_PER_PAGE = 250;
 
 export const CURRENCY_SYMBOL = '₹';
 
-export function formatINR(amount, { decimals = 2 } = {}) {
+export function formatINR(amount, { decimals = 0 } = {}) {
   const num = Number(amount) || 0;
   return `₹${num.toLocaleString('en-IN', {
     minimumFractionDigits: decimals,
@@ -66,117 +67,124 @@ export function formatINR(amount, { decimals = 2 } = {}) {
 
 export const PRICING_PLANS = [
   {
+    id: 'Basic',
+    name: 'Basic',
+    tagline: 'An affordable option for straightforward writing requirements.',
+    pricePerPage: 8,
+    badge: null,
+    recommended: false,
+    ctaLabel: 'Choose Basic',
+    turnaroundLabel: 'Standard queue · Delivery confirmed by admin',
+    features: [
+      'Basic writing assistance',
+      'Standard formatting',
+      'Clear document structure',
+      'Client-admin communication',
+      'Request status tracking',
+      'Delivery date assignment',
+    ],
+  },
+  {
     id: 'Standard',
     name: 'Standard',
-    tagline: 'Reliable everyday content & blogs',
-    pricePerPage: 8,
-    minTurnaroundDays: 5,
-    turnaroundLabel: '5+ days standard delivery',
-    revisions: '1 revision round',
-    features: [
-      'Original human-written content',
-      'Plagiarism & grammar verification',
-      '1 free revision round',
-      'Standard editorial review',
-    ],
-    recommended: false,
-  },
-  {
-    id: 'Professional',
-    name: 'Professional',
-    tagline: 'Deep research, SEO & editorial polish',
-    pricePerPage: 14,
-    minTurnaroundDays: 3,
-    turnaroundLabel: '3–4 days priority delivery',
-    revisions: '2 revision rounds',
-    features: [
-      'Senior subject-aligned writer',
-      'In-depth research & citations',
-      'SEO keyword & structure optimization',
-      '2 free revision rounds',
-    ],
+    tagline: 'Balanced writing support for more detailed requirements.',
+    pricePerPage: 12,
+    badge: 'Popular choice',
     recommended: true,
+    ctaLabel: 'Choose Standard',
+    turnaroundLabel: 'Priority review · Delivery confirmed by admin',
+    features: [
+      'All Basic features',
+      'More detailed content structuring',
+      'Enhanced formatting',
+      'Additional requirement clarification',
+      'Priority request review',
+      'Progress tracking',
+      'Direct communication with admin',
+    ],
   },
   {
-    id: 'Executive',
-    name: 'Executive',
-    tagline: 'Urgent turnaround & specialist expertise',
-    pricePerPage: 22,
-    minTurnaroundDays: 1,
-    turnaroundLabel: '24–48h express delivery',
-    revisions: 'Unlimited revisions (within scope)',
-    features: [
-      'Top-tier industry specialist writer',
-      'Express 24–48h priority queue',
-      'Executive tone & formatting polish',
-      'Unlimited scope-aligned revisions',
-    ],
+    id: 'Premium',
+    name: 'Premium',
+    tagline: 'For complex and detailed writing requirements.',
+    pricePerPage: 15,
+    badge: null,
     recommended: false,
+    ctaLabel: 'Choose Premium',
+    turnaroundLabel: 'Dedicated coordination · Priority handling',
+    features: [
+      'All Standard features',
+      'Advanced content structuring',
+      'Detailed formatting requirements',
+      'Dedicated request coordination',
+      'Priority handling',
+      'Delivery updates',
+      'Dedicated communication support',
+    ],
   },
 ];
 
-export const CATEGORY_MULTIPLIERS = {
-  'Blog Writing': 1.0,
-  'Content Writing': 1.0,
-  'Article Writing': 1.1,
-  'Academic Writing': 1.25,
-  'Technical Writing': 1.3,
-  'Research Writing': 1.3,
-  Other: 1.0,
-};
+export const DELIVERY_TIMELINE_ESTIMATES = [
+  { range: '1–5 pages', minPages: 1, maxPages: 5, estimate: '1–2 days', minDays: 1, maxDays: 2 },
+  { range: '6–10 pages', minPages: 6, maxPages: 10, estimate: '2–3 days', minDays: 2, maxDays: 3 },
+  { range: '11–20 pages', minPages: 11, maxPages: 20, estimate: '3–5 days', minDays: 3, maxDays: 5 },
+  { range: '21–30 pages', minPages: 21, maxPages: 30, estimate: '5–7 days', minDays: 5, maxDays: 7 },
+  {
+    range: '30+ pages',
+    minPages: 31,
+    maxPages: Infinity,
+    estimate: 'Confirmed by admin',
+    minDays: null,
+    maxDays: null,
+  },
+];
 
-export function calculateQuote({
-  pricingPlan = 'Professional',
-  pages = 1,
-  category = 'Blog Writing',
-  preferredDeliveryDate = '',
-}) {
-  const plan = PRICING_PLANS.find((p) => p.id === pricingPlan) || PRICING_PLANS[0];
-  const safePages = Math.max(1, Math.min(2000, Number(pages) || 1));
-  const wordCount = safePages * WORDS_PER_PAGE;
-  const categoryMultiplier = CATEGORY_MULTIPLIERS[category] ?? 1.0;
+export function estimateDeliveryTimeline(pages = 1) {
+  const safePages = Math.max(1, Math.floor(Number(pages) || 1));
+  const tier =
+    DELIVERY_TIMELINE_ESTIMATES.find(
+      (item) => safePages >= item.minPages && safePages <= item.maxPages
+    ) || DELIVERY_TIMELINE_ESTIMATES[DELIVERY_TIMELINE_ESTIMATES.length - 1];
 
-  let diffDays = null;
-  let urgencyMultiplier = 1.0;
-  let urgencyLabel = 'Standard schedule';
+  let estimatedDateIso = '';
+  let estimatedDateLabel = 'Confirmed by admin';
 
-  if (preferredDeliveryDate) {
-    const target = new Date(preferredDeliveryDate);
-    if (!Number.isNaN(target.getTime())) {
-      const now = new Date();
-      diffDays = Math.max(0, Math.ceil((target.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)));
-      if (diffDays <= 1 && plan.id !== 'Executive') {
-        urgencyMultiplier = 1.35;
-        urgencyLabel = 'Express Rush (+35%)';
-      } else if (diffDays <= 2 && plan.id === 'Standard') {
-        urgencyMultiplier = 1.25;
-        urgencyLabel = 'Priority Rush (+25%)';
-      } else if (diffDays <= 2) {
-        urgencyLabel = 'Included express SLA';
-      } else {
-        urgencyLabel = `${diffDays} day${diffDays === 1 ? '' : 's'} turnaround`;
-      }
-    }
+  if (tier.maxDays !== null) {
+    const target = new Date();
+    target.setDate(target.getDate() + tier.maxDays);
+    estimatedDateIso = target.toISOString().split('T')[0];
+    estimatedDateLabel = `${target.toLocaleDateString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    })} (${tier.estimate})`;
   }
 
-  const basePrice = safePages * plan.pricePerPage;
-  const categoryAdjusted = basePrice * categoryMultiplier;
-  const categoryAddon = Math.round((categoryAdjusted - basePrice) * 100) / 100;
-  const total = Math.round(categoryAdjusted * urgencyMultiplier * 100) / 100;
-  const rushFee = Math.round((total - categoryAdjusted) * 100) / 100;
+  return {
+    ...tier,
+    estimatedDateIso,
+    estimatedDateLabel,
+  };
+}
+
+export function calculateQuote({
+  pricingPlan = 'Standard',
+  pages = 1,
+}) {
+  const plan = PRICING_PLANS.find((p) => p.id === pricingPlan) || PRICING_PLANS[1];
+  const safePages = Math.max(1, Math.min(2000, Math.floor(Number(pages) || 1)));
+  const wordCount = safePages * WORDS_PER_PAGE;
+  const total = safePages * plan.pricePerPage;
+  const deliveryEstimate = estimateDeliveryTimeline(safePages);
 
   return {
     plan,
     pages: safePages,
     wordCount,
-    categoryMultiplier,
-    basePrice,
-    categoryAddon,
-    urgencyMultiplier,
-    urgencyLabel,
-    rushFee,
-    diffDays,
+    basePrice: total,
     total,
+    deliveryEstimate,
+    urgencyLabel: `Est. ${deliveryEstimate.estimate} (confirmed by admin)`,
   };
 }
 

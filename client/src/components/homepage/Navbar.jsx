@@ -1,18 +1,20 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Feather, LayoutDashboard, Menu, X } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 
-const NAV_LINKS = [
-  { label: 'Home', href: '#home' },
-  { label: 'Services', href: '#services' },
-  { label: 'How It Works', href: '#how-it-works' },
-  { label: 'Why WriteFlow', href: '#why-writeflow' },
-  { label: 'FAQ', href: '#faq' },
+const NAV_ITEMS = [
+  { label: 'Home', hash: 'home', type: 'section' },
+  { label: 'Services', hash: 'services', type: 'section' },
+  { label: 'How It Works', hash: 'how-it-works', type: 'section' },
+  { label: 'Pricing', to: '/pricing', type: 'route' },
+  { label: 'FAQ', hash: 'faq', type: 'section' },
 ];
 
 export default function Navbar() {
   const { isAuthenticated, isAdmin, user } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
@@ -25,15 +27,25 @@ export default function Navbar() {
 
   const dashboardPath = isAdmin ? '/admin/dashboard' : '/client/dashboard';
   const startRequestPath = isAdmin ? '/admin/requests' : '/client/requests/new';
+  const isPricingPage = location.pathname === '/pricing';
 
-  const handleNavClick = (e, href) => {
-    const id = href.replace('#', '');
-    const target = document.getElementById(id);
-    if (target) {
-      e.preventDefault();
-      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+  const handleSectionClick = (e, hash) => {
+    e.preventDefault();
     setMobileOpen(false);
+
+    if (location.pathname === '/') {
+      if (hash === 'home') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      const target = document.getElementById(hash);
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+    }
+
+    navigate(hash === 'home' ? '/' : `/#${hash}`);
   };
 
   return (
@@ -46,9 +58,13 @@ export default function Navbar() {
     >
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         {/* Left: Brand Logo */}
-        <a
-          href="#home"
-          onClick={(e) => handleNavClick(e, '#home')}
+        <Link
+          to="/"
+          onClick={(e) => {
+            if (location.pathname === '/') {
+              handleSectionClick(e, 'home');
+            }
+          }}
           className="group flex items-center gap-2.5 focus:outline-none"
           aria-label="WriteFlow Home"
         >
@@ -56,20 +72,40 @@ export default function Navbar() {
             <Feather className="h-4 w-4" />
           </div>
           <span className="text-lg font-bold tracking-tight text-slate-900">WriteFlow</span>
-        </a>
+        </Link>
 
-        {/* Center: Section Navigation */}
+        {/* Center: Navigation */}
         <nav aria-label="Primary Navigation" className="hidden items-center gap-1 lg:flex">
-          {NAV_LINKS.map((item) => (
-            <a
-              key={item.href}
-              href={item.href}
-              onClick={(e) => handleNavClick(e, item.href)}
-              className="rounded-lg px-3.5 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100/80 hover:text-slate-900"
-            >
-              {item.label}
-            </a>
-          ))}
+          {NAV_ITEMS.map((item) => {
+            if (item.type === 'route') {
+              const active = location.pathname === item.to;
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  aria-current={active ? 'page' : undefined}
+                  className={`rounded-lg px-3.5 py-2 text-sm transition-colors ${
+                    active
+                      ? 'bg-blue-50 font-semibold text-blue-600'
+                      : 'font-medium text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              );
+            }
+
+            return (
+              <a
+                key={item.hash}
+                href={item.hash === 'home' ? '/' : `/#${item.hash}`}
+                onClick={(e) => handleSectionClick(e, item.hash)}
+                className="rounded-lg px-3.5 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100/80 hover:text-slate-900"
+              >
+                {item.label}
+              </a>
+            );
+          })}
         </nav>
 
         {/* Right: Auth / Primary Actions */}
@@ -126,16 +162,37 @@ export default function Navbar() {
       {mobileOpen && (
         <div className="border-t border-slate-200/80 bg-white/95 px-4 pb-5 pt-3 backdrop-blur-lg lg:hidden">
           <nav aria-label="Mobile Navigation" className="flex flex-col space-y-1">
-            {NAV_LINKS.map((item) => (
-              <a
-                key={item.href}
-                href={item.href}
-                onClick={(e) => handleNavClick(e, item.href)}
-                className="rounded-xl px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900"
-              >
-                {item.label}
-              </a>
-            ))}
+            {NAV_ITEMS.map((item) => {
+              if (item.type === 'route') {
+                const active = isPricingPage && item.to === '/pricing';
+                return (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() => setMobileOpen(false)}
+                    className={`rounded-xl px-3 py-2.5 text-sm transition-colors ${
+                      active
+                        ? 'bg-blue-50 font-semibold text-blue-600'
+                        : 'font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              }
+
+              return (
+                <a
+                  key={item.hash}
+                  href={item.hash === 'home' ? '/' : `/#${item.hash}`}
+                  onClick={(e) => handleSectionClick(e, item.hash)}
+                  className="rounded-xl px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                >
+                  {item.label}
+                </a>
+              );
+            })}
           </nav>
 
           <div className="mt-4 flex flex-col gap-2.5 border-t border-slate-100 pt-4">

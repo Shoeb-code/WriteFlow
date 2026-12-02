@@ -1,17 +1,27 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Feather, MessageSquare } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 
 export default function Footer() {
   const { isAuthenticated, isAdmin } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
   const dashboardPath = isAdmin ? '/admin/dashboard' : '/client/dashboard';
 
   const scrollToSection = (e, id) => {
-    const el = document.getElementById(id);
-    if (el) {
-      e.preventDefault();
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    e.preventDefault();
+    if (location.pathname === '/') {
+      if (id === 'home') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      const el = document.getElementById(id);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
     }
+    navigate(id === 'home' ? '/' : `/#${id}`);
   };
 
   return (
@@ -62,7 +72,7 @@ export default function Footer() {
               </li>
               <li>
                 <a
-                  href="#how-it-works"
+                  href="/#how-it-works"
                   onClick={(e) => scrollToSection(e, 'how-it-works')}
                   className="transition-colors hover:text-white"
                 >
@@ -70,8 +80,13 @@ export default function Footer() {
                 </a>
               </li>
               <li>
+                <Link to="/pricing" className="transition-colors hover:text-white">
+                  Pricing
+                </Link>
+              </li>
+              <li>
                 <a
-                  href="#faq"
+                  href="/#faq"
                   onClick={(e) => scrollToSection(e, 'faq')}
                   className="transition-colors hover:text-white"
                 >

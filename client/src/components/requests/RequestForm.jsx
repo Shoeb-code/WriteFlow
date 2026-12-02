@@ -30,7 +30,7 @@ export default function RequestForm({ onSubmit, isSubmitting = false, initialQuo
     defaultValues: {
       title: '',
       category: initialQuote?.category || 'Blog Writing',
-      pricingPlan: initialQuote?.pricingPlan || 'Professional',
+      pricingPlan: initialQuote?.pricingPlan || 'Standard',
       pages: defaultPages,
       wordCount: defaultWords,
       preferredDeliveryDate: initialQuote?.preferredDeliveryDate || '',
