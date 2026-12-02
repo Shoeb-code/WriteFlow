@@ -21,19 +21,19 @@ export const REQUEST_STATUSES = [
 export const PRICING_PLANS = {
   Standard: {
     name: 'Standard',
-    pricePerPage: 15,
+    pricePerPage: 8,
     wordsPerPage: 275,
     minTurnaroundDays: 5,
   },
   Professional: {
     name: 'Professional',
-    pricePerPage: 24,
+    pricePerPage: 14,
     wordsPerPage: 275,
     minTurnaroundDays: 3,
   },
   Executive: {
     name: 'Executive',
-    pricePerPage: 38,
+    pricePerPage: 22,
     wordsPerPage: 275,
     minTurnaroundDays: 1,
   },

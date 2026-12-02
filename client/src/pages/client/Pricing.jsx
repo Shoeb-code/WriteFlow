@@ -50,7 +50,7 @@ export default function Pricing({ standalone = false }) {
           <div className="max-w-2xl">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
               <Sparkles className="h-3.5 w-3.5" />
-              Transparent Per-Page Pricing
+              Transparent Per-Page Pricing (INR) · Starting ₹8/page
             </div>
             <h2 className="mt-3 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
               Choose a plan, page count &amp; target delivery date

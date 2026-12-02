@@ -1,9 +1,9 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { useAuth } from '../hooks/useAuth';
 import ProtectedRoute from './ProtectedRoute';
 import AdminRoute from './AdminRoute';
 import ClientLayout from '../components/layout/ClientLayout';
 import AdminLayout from '../components/layout/AdminLayout';
+import Home from '../pages/Home';
 import Login from '../pages/auth/Login';
 import Register from '../pages/auth/Register';
 import ClientDashboard from '../pages/client/Dashboard';
@@ -16,26 +16,11 @@ import AllRequests from '../pages/admin/AllRequests';
 import AdminRequestDetails from '../pages/admin/RequestDetails';
 import Clients from '../pages/admin/Clients';
 import NotFound from '../pages/NotFound';
-import Loader from '../components/common/Loader';
-
-function HomeRedirect() {
-  const { isAuthenticated, isAdmin, loading } = useAuth();
-
-  if (loading) {
-    return <Loader fullScreen label="Loading WriteFlow..." />;
-  }
-
-  if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
-  }
-
-  return <Navigate to={isAdmin ? '/admin/dashboard' : '/client/dashboard'} replace />;
-}
 
 export default function AppRoutes() {
   return (
     <Routes>
-      <Route path="/" element={<HomeRedirect />} />
+      <Route path="/" element={<Home />} />
       <Route path="/pricing" element={<Pricing standalone />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />

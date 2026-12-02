@@ -44,7 +44,7 @@ export default function PricingPlanCards({ selectedPlan, onSelectPlan }) {
 
               <div className="mt-5 flex items-baseline gap-1.5 border-b border-slate-100 pb-5">
                 <span className="text-3xl font-bold tracking-tight text-slate-900">
-                  ${plan.pricePerPage}
+                  ₹{plan.pricePerPage}
                 </span>
                 <span className="text-sm text-slate-500">/ page ({WORDS_PER_PAGE} words)</span>
               </div>

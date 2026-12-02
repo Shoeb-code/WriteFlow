@@ -2,6 +2,7 @@ import { ArrowRight, Calendar, FileText, Layers, Minus, Plus, ShieldCheck } from
 import {
   calculateQuote,
   CATEGORY_MULTIPLIERS,
+  formatINR,
   WORDS_PER_PAGE,
   WRITING_CATEGORIES,
 } from '../../utils/constants';
@@ -257,30 +258,30 @@ export default function QuoteCalculator({
           <div className="mt-6 space-y-2 border-t border-slate-800 pt-4 text-xs text-slate-400">
             <div className="flex justify-between">
               <span>
-                Base ({quote.pages} × ${quote.plan.pricePerPage}/page)
+                Base ({quote.pages} × ₹{quote.plan.pricePerPage}/page)
               </span>
-              <span className="text-slate-200">${quote.basePrice.toFixed(2)}</span>
+              <span className="text-slate-200">{formatINR(quote.basePrice)}</span>
             </div>
 
             {quote.categoryAddon > 0 && (
               <div className="flex justify-between">
                 <span>Specialist category ({category})</span>
-                <span className="text-slate-200">+${quote.categoryAddon.toFixed(2)}</span>
+                <span className="text-slate-200">+{formatINR(quote.categoryAddon)}</span>
               </div>
             )}
 
             {quote.rushFee > 0 && (
               <div className="flex justify-between text-amber-300">
                 <span>{quote.urgencyLabel}</span>
-                <span>+${quote.rushFee.toFixed(2)}</span>
+                <span>+{formatINR(quote.rushFee)}</span>
               </div>
             )}
           </div>
 
           <div className="mt-5 flex items-baseline justify-between border-t border-slate-800 pt-4">
-            <span className="text-sm font-medium text-slate-300">Estimated Total</span>
+            <span className="text-sm font-medium text-slate-300">Estimated Total (INR)</span>
             <span className="text-3xl font-bold tracking-tight text-white">
-              ${quote.total.toFixed(2)}
+              {formatINR(quote.total)}
             </span>
           </div>
         </div>

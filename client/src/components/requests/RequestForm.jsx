@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Check, DollarSign, FileUp, Paperclip, Trash2 } from 'lucide-react';
+import { Check, FileUp, IndianRupee, Paperclip, Trash2 } from 'lucide-react';
 import Button from '../common/Button';
 import Input from '../common/Input';
 import {
   calculateQuote,
+  formatINR,
   PRICING_PLANS,
   WORDS_PER_PAGE,
   WRITING_CATEGORIES,
@@ -127,7 +128,7 @@ export default function RequestForm({ onSubmit, isSubmitting = false, initialQuo
                 </div>
                 <p className="mt-1 text-xs text-slate-500">{plan.turnaroundLabel}</p>
                 <p className="mt-2 text-base font-bold text-slate-900">
-                  ${plan.pricePerPage}
+                  ₹{plan.pricePerPage}
                   <span className="text-xs font-normal text-slate-500"> / page</span>
                 </p>
               </button>
@@ -221,7 +222,7 @@ export default function RequestForm({ onSubmit, isSubmitting = false, initialQuo
       <div className="flex flex-col justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50/70 px-5 py-4 sm:flex-row sm:items-center">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-600 text-white">
-            <DollarSign className="h-5 w-5" />
+            <IndianRupee className="h-5 w-5" />
           </div>
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-blue-700">
@@ -234,8 +235,8 @@ export default function RequestForm({ onSubmit, isSubmitting = false, initialQuo
           </div>
         </div>
         <div className="text-left sm:text-right">
-          <span className="text-2xl font-bold text-slate-900">${liveQuote.total.toFixed(2)}</span>
-          <p className="text-[11px] text-slate-500">Confirmed upon editorial review</p>
+          <span className="text-2xl font-bold text-slate-900">{formatINR(liveQuote.total)}</span>
+          <p className="text-[11px] text-slate-500">INR · Confirmed upon editorial review</p>
         </div>
       </div>
 

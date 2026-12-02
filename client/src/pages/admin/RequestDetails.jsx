@@ -18,7 +18,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { requestService } from '../../services/requestService';
-import { REQUEST_STATUSES, resolveAttachmentUrl } from '../../utils/constants';
+import { formatINR, REQUEST_STATUSES, resolveAttachmentUrl } from '../../utils/constants';
 import { formatDate, formatDateTime, formatFileSize, toInputDate } from '../../utils/formatDate';
 import Button from '../../components/common/Button';
 import Loader from '../../components/common/Loader';
@@ -292,7 +292,7 @@ export default function AdminRequestDetails() {
                 <p className="text-xs font-medium text-slate-400">Plan &amp; Estimate</p>
                 <p className="mt-1 text-sm font-semibold text-slate-900">
                   {request.pricingPlan || 'Standard'}
-                  {request.estimatedPrice > 0 ? ` · $${Number(request.estimatedPrice).toFixed(2)}` : ''}
+                  {request.estimatedPrice > 0 ? ` · ${formatINR(request.estimatedPrice)}` : ''}
                 </p>
               </div>
               <div>

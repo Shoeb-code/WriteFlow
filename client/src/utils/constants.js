@@ -54,12 +54,22 @@ export const STATUS_STYLES = {
 
 export const WORDS_PER_PAGE = 275;
 
+export const CURRENCY_SYMBOL = '₹';
+
+export function formatINR(amount, { decimals = 2 } = {}) {
+  const num = Number(amount) || 0;
+  return `₹${num.toLocaleString('en-IN', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  })}`;
+}
+
 export const PRICING_PLANS = [
   {
     id: 'Standard',
     name: 'Standard',
     tagline: 'Reliable everyday content & blogs',
-    pricePerPage: 15,
+    pricePerPage: 8,
     minTurnaroundDays: 5,
     turnaroundLabel: '5+ days standard delivery',
     revisions: '1 revision round',
@@ -75,7 +85,7 @@ export const PRICING_PLANS = [
     id: 'Professional',
     name: 'Professional',
     tagline: 'Deep research, SEO & editorial polish',
-    pricePerPage: 24,
+    pricePerPage: 14,
     minTurnaroundDays: 3,
     turnaroundLabel: '3–4 days priority delivery',
     revisions: '2 revision rounds',
@@ -91,7 +101,7 @@ export const PRICING_PLANS = [
     id: 'Executive',
     name: 'Executive',
     tagline: 'Urgent turnaround & specialist expertise',
-    pricePerPage: 38,
+    pricePerPage: 22,
     minTurnaroundDays: 1,
     turnaroundLabel: '24–48h express delivery',
     revisions: 'Unlimited revisions (within scope)',

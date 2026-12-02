@@ -11,7 +11,7 @@ import {
   Paperclip,
 } from 'lucide-react';
 import { requestService } from '../../services/requestService';
-import { resolveAttachmentUrl } from '../../utils/constants';
+import { formatINR, resolveAttachmentUrl } from '../../utils/constants';
 import { formatDate, formatDateTime, formatFileSize } from '../../utils/formatDate';
 import Loader from '../../components/common/Loader';
 import StatusBadge from '../../components/common/StatusBadge';
@@ -195,7 +195,7 @@ export default function ClientRequestDetails() {
                 <div className="flex justify-between">
                   <span className="text-slate-500">Estimated Quote</span>
                   <span className="font-semibold text-blue-700">
-                    ${Number(request.estimatedPrice).toFixed(2)}
+                    {formatINR(request.estimatedPrice)}
                   </span>
                 </div>
               )}
