@@ -4,6 +4,7 @@ import AdminRoute from './AdminRoute';
 import ClientLayout from '../components/layout/ClientLayout';
 import AdminLayout from '../components/layout/AdminLayout';
 import Home from '../pages/Home';
+import Reviews from '../pages/Reviews';
 import Login from '../pages/auth/Login';
 import Register from '../pages/auth/Register';
 import ClientDashboard from '../pages/client/Dashboard';
@@ -14,6 +15,7 @@ import Pricing from '../pages/client/Pricing';
 import AdminDashboard from '../pages/admin/Dashboard';
 import AllRequests from '../pages/admin/AllRequests';
 import AdminRequestDetails from '../pages/admin/RequestDetails';
+import AdminReviews from '../pages/admin/Reviews';
 import Clients from '../pages/admin/Clients';
 import NotFound from '../pages/NotFound';
 
@@ -22,6 +24,7 @@ export default function AppRoutes() {
     <Routes>
       <Route path="/" element={<Home />} />
       <Route path="/pricing" element={<Pricing standalone />} />
+      <Route path="/reviews" element={<Reviews />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
 
@@ -44,6 +47,7 @@ export default function AppRoutes() {
           <Route path="dashboard" element={<AdminDashboard />} />
           <Route path="requests" element={<AllRequests />} />
           <Route path="requests/:requestId" element={<AdminRequestDetails />} />
+          <Route path="reviews" element={<AdminReviews />} />
           <Route path="clients" element={<Clients />} />
         </Route>
       </Route>

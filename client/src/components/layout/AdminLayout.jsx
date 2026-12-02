@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
-import { ClipboardList, LayoutDashboard, Users } from 'lucide-react';
+import { ClipboardList, LayoutDashboard, Star, Users } from 'lucide-react';
 import Sidebar from './Sidebar';
 import Navbar from './Navbar';
 
 const ADMIN_NAV_ITEMS = [
   { label: 'Overview', to: '/admin/dashboard', icon: LayoutDashboard },
   { label: 'All Requests', to: '/admin/requests', icon: ClipboardList, end: true },
+  { label: 'Reviews & Ratings', to: '/admin/reviews', icon: Star },
   { label: 'Clients', to: '/admin/clients', icon: Users },
 ];
 
@@ -14,6 +15,7 @@ const ROUTE_TITLES = [
   { match: '/admin/dashboard', title: 'Admin Overview' },
   { match: '/admin/requests/', title: 'Manage Request' },
   { match: '/admin/requests', title: 'Request Management' },
+  { match: '/admin/reviews', title: 'Reviews & Ratings' },
   { match: '/admin/clients', title: 'Registered Clients' },
 ];
 

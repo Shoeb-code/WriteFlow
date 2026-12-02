@@ -9,6 +9,7 @@ import HowItWorks from '../components/homepage/HowItWorks';
 import DashboardPreview from '../components/homepage/DashboardPreview';
 import WhyWriteFlow from '../components/homepage/WhyWriteFlow';
 import FAQSection from '../components/homepage/FAQSection';
+import ReviewsSection from '../components/homepage/ReviewsSection';
 import FinalCTA from '../components/homepage/FinalCTA';
 import Footer from '../components/homepage/Footer';
 
@@ -46,6 +47,7 @@ export default function Home() {
         <DashboardPreview />
         <WhyWriteFlow />
         <FAQSection />
+        <ReviewsSection />
         <FinalCTA />
       </main>
       <Footer />

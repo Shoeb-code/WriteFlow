@@ -97,6 +97,11 @@ export default function Footer() {
                   Pricing
                 </Link>
               </li>
+              <li>
+                <Link to="/reviews" className="transition-colors hover:text-white">
+                  Client Reviews
+                </Link>
+              </li>
             </ul>
           </div>
 
