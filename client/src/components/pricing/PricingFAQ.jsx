@@ -49,32 +49,25 @@ export default function PricingFAQ() {
   return (
     <section aria-labelledby="pricing-faq-heading" className="mx-auto max-w-3xl space-y-8">
       <div className="text-center">
-        <span className="inline-flex items-center rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-blue-700">
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#7A6A56]">
           Pricing FAQ
-        </span>
+        </p>
         <h2
           id="pricing-faq-heading"
-          className="mt-3 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl"
+          className="mt-3 font-serif text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl"
         >
           Frequently Asked Questions
         </h2>
       </div>
 
-      <div className="space-y-3">
+      <div className="divide-y divide-[#E6DFD3] border-y border-[#E6DFD3]">
         {PRICING_FAQS.map((item, idx) => {
           const isOpen = openIndex === idx;
           const panelId = `pricing-faq-panel-${idx}`;
           const buttonId = `pricing-faq-btn-${idx}`;
 
           return (
-            <div
-              key={item.question}
-              className={`overflow-hidden rounded-2xl border bg-white transition-colors ${
-                isOpen
-                  ? 'border-blue-200 shadow-sm'
-                  : 'border-slate-200/90 hover:border-slate-300'
-              }`}
-            >
+            <div key={item.question}>
               <h3 className="m-0">
                 <button
                   id={buttonId}
@@ -82,12 +75,12 @@ export default function PricingFAQ() {
                   onClick={() => toggleItem(idx)}
                   aria-expanded={isOpen}
                   aria-controls={panelId}
-                  className="flex w-full items-center justify-between gap-4 px-6 py-4 text-left text-sm font-semibold text-slate-900 sm:text-base focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-inset"
+                  className="flex w-full items-center justify-between gap-4 py-5 text-left text-base font-medium text-slate-900 transition-colors hover:text-[#1E3A5F] focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
                 >
                   <span>{item.question}</span>
                   <ChevronDown
                     className={`h-4 w-4 shrink-0 text-slate-500 transition-transform duration-300 ${
-                      isOpen ? 'rotate-180 text-blue-600' : ''
+                      isOpen ? 'rotate-180 text-slate-900' : ''
                     }`}
                   />
                 </button>
@@ -102,9 +95,7 @@ export default function PricingFAQ() {
                 }`}
               >
                 <div className="overflow-hidden">
-                  <p className="border-t border-slate-100 px-6 pb-5 pt-3 text-sm leading-relaxed text-slate-600">
-                    {item.answer}
-                  </p>
+                  <p className="pb-5 pr-8 text-sm leading-relaxed text-slate-600">{item.answer}</p>
                 </div>
               </div>
             </div>

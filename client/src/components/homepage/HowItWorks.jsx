@@ -1,32 +1,25 @@
-import { Activity, CalendarCheck2, FilePlus2, UserPlus } from 'lucide-react';
 import Reveal from './Reveal';
 
 const STEPS = [
   {
     number: '01',
-    title: 'Create Your Account',
-    description: 'Register on WriteFlow and access your personal dashboard.',
-    icon: UserPlus,
+    title: 'Tell Us What You Need',
+    description: 'Create an account and submit your writing requirements.',
   },
   {
     number: '02',
-    title: 'Submit Your Request',
-    description:
-      'Describe your writing requirements, category, word count, and preferred deadline.',
-    icon: FilePlus2,
+    title: 'We Review Your Request',
+    description: 'The admin reviews your requirements and clarifies any missing information.',
   },
   {
     number: '03',
-    title: 'Review and Confirmation',
-    description:
-      'Our admin team reviews your request, communicates with you, and assigns a delivery date.',
-    icon: CalendarCheck2,
+    title: 'Confirm Your Timeline',
+    description: 'Receive confirmation of your request and an assigned delivery date.',
   },
   {
     number: '04',
-    title: 'Track Your Progress',
-    description: 'Follow request updates, view messages, and check your delivery status.',
-    icon: Activity,
+    title: 'Stay Updated',
+    description: 'Track your request and communicate with the admin through your dashboard.',
   },
 ];
 
@@ -35,53 +28,47 @@ export default function HowItWorks() {
     <section
       id="how-it-works"
       aria-labelledby="how-it-works-heading"
-      className="scroll-mt-20 border-y border-slate-200/80 bg-slate-50 py-16 sm:py-24"
+      className="scroll-mt-20 border-b border-[#E6DFD3] bg-[#FAF8F5] py-16 sm:py-24"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <Reveal>
-          <div className="mx-auto max-w-2xl text-center">
-            <span className="inline-flex items-center rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-indigo-700">
-              How It Works
-            </span>
+          <div className="max-w-2xl">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#7A6A56]">
+              How WriteFlow Works
+            </p>
             <h2
               id="how-it-works-heading"
-              className="mt-3 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl"
+              className="mt-3 font-serif text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl"
             >
-              Getting Started Is Simple
+              From Your First Idea to the Final Delivery.
             </h2>
           </div>
 
           <div className="relative mt-14">
-            {/* Horizontal Timeline Connector (Desktop) */}
+            {/* Horizontal connecting rule on desktop */}
             <div
               aria-hidden="true"
-              className="absolute left-[12.5%] right-[12.5%] top-9 hidden h-0.5 bg-gradient-to-r from-blue-200 via-indigo-200 to-blue-200 lg:block"
+              className="absolute left-0 right-0 top-5 hidden h-px bg-[#D8CFC0] lg:block"
             />
 
-            <ol className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-              {STEPS.map((step) => {
-                const Icon = step.icon;
-                return (
-                  <li
-                    key={step.number}
-                    className="relative flex flex-col rounded-2xl border border-slate-200/90 bg-white p-6 shadow-sm transition-all duration-200 hover:border-blue-200 hover:shadow-md"
-                  >
-                    <div className="relative z-10 flex items-center justify-between">
-                      <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm shadow-blue-600/20">
-                        <Icon className="h-5 w-5" />
-                      </div>
-                      <span className="font-mono text-xs font-bold tracking-wider text-slate-400">
-                        STEP {step.number}
-                      </span>
-                    </div>
+            <ol className="relative grid grid-cols-1 gap-8 border-l border-[#D8CFC0] pl-6 sm:grid-cols-2 lg:grid-cols-4 lg:gap-8 lg:border-l-0 lg:pl-0">
+              {STEPS.map((step) => (
+                <li key={step.number} className="relative lg:pt-10">
+                  {/* Step Number Marker */}
+                  <span className="absolute -left-[35px] top-0 flex h-10 w-10 items-center justify-center rounded-full border border-[#CFC5B4] bg-white font-mono text-xs font-bold text-slate-900 lg:left-0">
+                    {step.number}
+                  </span>
 
-                    <h3 className="mt-5 text-base font-semibold text-slate-900">{step.title}</h3>
-                    <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                  <div className="rounded-md border border-[#E6DFD3] bg-white p-6 transition-colors hover:border-slate-400">
+                    <h3 className="font-serif text-xl font-semibold text-slate-900">
+                      {step.title}
+                    </h3>
+                    <p className="mt-2.5 text-sm leading-relaxed text-slate-600">
                       {step.description}
                     </p>
-                  </li>
-                );
-              })}
+                  </div>
+                </li>
+              ))}
             </ol>
           </div>
         </Reveal>

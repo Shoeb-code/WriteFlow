@@ -2,12 +2,12 @@ import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import Navbar from '../components/homepage/Navbar';
 import HeroSection from '../components/homepage/HeroSection';
-import TrustSection from '../components/homepage/TrustSection';
+import AboutSection from '../components/homepage/AboutSection';
 import ServicesSection from '../components/homepage/ServicesSection';
+import WorkShowcase from '../components/homepage/WorkShowcase';
 import HowItWorks from '../components/homepage/HowItWorks';
 import DashboardPreview from '../components/homepage/DashboardPreview';
-import WhyChooseUs from '../components/homepage/WhyChooseUs';
-import CommunicationPreview from '../components/homepage/CommunicationPreview';
+import WhyWriteFlow from '../components/homepage/WhyWriteFlow';
 import FAQSection from '../components/homepage/FAQSection';
 import FinalCTA from '../components/homepage/FinalCTA';
 import Footer from '../components/homepage/Footer';
@@ -16,7 +16,15 @@ export default function Home() {
   const location = useLocation();
 
   useEffect(() => {
-    document.title = 'WriteFlow – Your Writing Request Management Platform';
+    document.title = 'WriteFlow – Professional Writing Services and Request Management';
+    const metaDesc = document.querySelector('meta[name="description"]');
+    if (metaDesc) {
+      metaDesc.setAttribute(
+        'content',
+        'Explore academic, research, business, technical, and content writing services through WriteFlow.'
+      );
+    }
+
     if (location.hash) {
       const id = location.hash.replace('#', '');
       const el = document.getElementById(id);
@@ -27,16 +35,16 @@ export default function Home() {
   }, [location.hash]);
 
   return (
-    <div className="min-h-screen bg-white text-slate-900 antialiased">
+    <div className="min-h-screen bg-[#FAF8F5] text-slate-900 antialiased">
       <Navbar />
       <main>
         <HeroSection />
-        <TrustSection />
+        <AboutSection />
         <ServicesSection />
+        <WorkShowcase />
         <HowItWorks />
         <DashboardPreview />
-        <WhyChooseUs />
-        <CommunicationPreview />
+        <WhyWriteFlow />
         <FAQSection />
         <FinalCTA />
       </main>

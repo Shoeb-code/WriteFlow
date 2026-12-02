@@ -226,11 +226,11 @@ export default function RequestForm({ onSubmit, isSubmitting = false, initialQuo
           </div>
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-blue-700">
-              Estimated Quote · {liveQuote.plan.name} Plan
+              Estimated Quote · {liveQuote.plan.name} Plan (₹{liveQuote.plan.pricePerPage}/page)
             </p>
             <p className="text-xs text-slate-600">
-              {liveQuote.pages} page{liveQuote.pages === 1 ? '' : 's'} ({watchedCategory}) ·{' '}
-              {liveQuote.urgencyLabel}
+              {liveQuote.pages} page{liveQuote.pages === 1 ? '' : 's'} × ₹
+              {liveQuote.plan.pricePerPage}/page ({watchedCategory}) · {liveQuote.urgencyLabel}
             </p>
           </div>
         </div>

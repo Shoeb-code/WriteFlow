@@ -1,52 +1,97 @@
 import { useNavigate } from 'react-router-dom';
-import {
-  ArrowRight,
-  BookOpen,
-  Briefcase,
-  Code2,
-  FileSearch,
-  GraduationCap,
-  PenTool,
-} from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
+import academicImg from '../../assets/images/academic-writing.jpg';
+import businessImg from '../../assets/images/business-reports.jpg';
+import articleImg from '../../assets/images/article-blog-writing.jpg';
+import technicalImg from '../../assets/images/technical-docs.jpg';
 import Reveal from './Reveal';
 
-const SERVICES = [
+const FEATURED_SERVICES = [
   {
+    code: '01 · ACADEMIC',
     title: 'Academic Writing',
     categoryValue: 'Academic Writing',
-    description: 'Academic assignments, essays, and structured documents.',
-    icon: GraduationCap,
+    image: academicImg,
+    imageAlt:
+      'Academic research papers with charts beside a dot-grid notebook and brass pen in daylight',
+    points: [
+      'Essays and assignments',
+      'Academic reports',
+      'Structured educational documents',
+      'Research-based academic content',
+    ],
   },
   {
-    title: 'Article Writing',
+    code: '02 · BUSINESS',
+    title: 'Business Writing',
+    categoryValue: 'Content Writing',
+    image: businessImg,
+    imageAlt:
+      'Corporate hardcover report and financial analysis pages with clean charts on a walnut desk',
+    points: [
+      'Business reports',
+      'Corporate documentation',
+      'Professional proposals',
+      'Business communication',
+    ],
+  },
+  {
+    code: '03 · EDITORIAL',
+    title: 'Article and Blog Writing',
     categoryValue: 'Article Writing',
-    description: 'Informative, engaging, and well-structured articles.',
-    icon: BookOpen,
+    image: articleImg,
+    imageAlt:
+      'Writer typing an editorial draft on a laptop beside a notebook and coffee cup at a sunlit desk',
+    points: [
+      'Informative articles',
+      'Blog posts',
+      'Long-form content',
+      'Educational content',
+    ],
   },
   {
-    title: 'Blog Writing',
-    categoryValue: 'Blog Writing',
-    description: 'Interesting blog content for different audiences.',
-    icon: PenTool,
-  },
-  {
+    code: '04 · TECHNICAL',
     title: 'Technical Writing',
     categoryValue: 'Technical Writing',
-    description: 'Technical documentation and detailed explanations.',
-    icon: Code2,
+    image: technicalImg,
+    imageAlt:
+      'Printed technical documentation pages with system architecture diagrams beside a laptop',
+    points: [
+      'Technical documentation',
+      'Product documentation',
+      'Technical explanations',
+      'Structured guides',
+    ],
   },
+];
+
+const SPECIALIST_SERVICES = [
   {
+    code: '05 · RESEARCH',
     title: 'Research Writing',
     categoryValue: 'Research Writing',
-    description: 'Research-based and structured writing assistance.',
-    icon: FileSearch,
+    summary:
+      'Methodical synthesis of literature, structured summaries, and evidence-backed documentation.',
+    points: [
+      'Research reports',
+      'Literature reviews',
+      'Research summaries',
+      'Structured research documentation',
+    ],
   },
   {
-    title: 'Business Content',
+    code: '06 · GENERAL CONTENT',
+    title: 'General Content Writing',
     categoryValue: 'Content Writing',
-    description: 'Professional business documents and content.',
-    icon: Briefcase,
+    summary:
+      'Clear, purposeful written material tailored to your publication, website, or audience.',
+    points: [
+      'Website content',
+      'Descriptive content',
+      'Informational content',
+      'Professional written material',
+    ],
   },
 ];
 
@@ -70,57 +115,118 @@ export default function ServicesSection() {
   };
 
   return (
-    <section id="services" aria-labelledby="services-heading" className="scroll-mt-20 bg-white py-16 sm:py-24">
+    <section
+      id="services"
+      aria-labelledby="services-heading"
+      className="scroll-mt-20 border-b border-[#E6DFD3] bg-[#FAF8F5] py-16 sm:py-24"
+    >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <Reveal>
-          <div className="mx-auto max-w-2xl text-center">
-            <span className="inline-flex items-center rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-blue-700">
-              Services
-            </span>
-            <h2
-              id="services-heading"
-              className="mt-3 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl"
-            >
-              Writing Support for Every Need
-            </h2>
-            <p className="mt-3 text-base leading-relaxed text-slate-600">
-              Whatever your writing requirements, submit your request and let our team understand
-              your needs.
+          {/* Editorial Section Header */}
+          <div className="grid grid-cols-1 gap-6 border-b border-[#DFD7CA] pb-10 lg:grid-cols-12 lg:items-end">
+            <div className="lg:col-span-7">
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#7A6A56]">
+                What Kind of Work We Do
+              </p>
+              <h2
+                id="services-heading"
+                className="mt-3 font-serif text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl"
+              >
+                Writing for Different Needs. Built Around Your Requirements.
+              </h2>
+            </div>
+            <p className="text-base leading-relaxed text-slate-600 lg:col-span-5">
+              Different projects require different approaches. Explore the types of writing work you
+              can request through WriteFlow.
             </p>
           </div>
 
-          <div className="mt-12 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {SERVICES.map((service) => {
-              const Icon = service.icon;
-              return (
-                <article
-                  key={service.title}
-                  className="group flex h-full flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-6 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-blue-200 hover:shadow-lg hover:shadow-slate-900/5"
-                >
+          {/* Photographic 2x2 Editorial Grid */}
+          <div className="mt-12 grid grid-cols-1 gap-8 md:grid-cols-2">
+            {FEATURED_SERVICES.map((service) => (
+              <article
+                key={service.title}
+                className="group flex flex-col overflow-hidden rounded-md border border-[#DFD7CA] bg-white transition-all duration-200 hover:border-slate-400 hover:shadow-md"
+              >
+                <div className="overflow-hidden bg-[#EFEAE1]">
+                  <img
+                    src={service.image}
+                    alt={service.imageAlt}
+                    className="aspect-[16/10] w-full object-cover transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transform-none"
+                    loading="lazy"
+                  />
+                </div>
+
+                <div className="flex flex-1 flex-col justify-between p-6 sm:p-8">
                   <div>
-                    <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-blue-100 bg-blue-50/80 text-blue-600 transition-colors duration-200 group-hover:border-blue-600 group-hover:bg-blue-600 group-hover:text-white">
-                      <Icon className="h-5 w-5" />
-                    </div>
-                    <h3 className="mt-5 text-lg font-semibold text-slate-900">{service.title}</h3>
-                    <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                      {service.description}
-                    </p>
+                    <span className="font-mono text-[11px] font-semibold tracking-[0.16em] text-[#8C7A63]">
+                      {service.code}
+                    </span>
+                    <h3 className="mt-2 font-serif text-2xl font-semibold text-slate-900">
+                      {service.title}
+                    </h3>
+                    <ul className="mt-4 grid grid-cols-1 gap-2 border-t border-[#F0ECE4] pt-4 text-sm text-slate-600 sm:grid-cols-2">
+                      {service.points.map((point) => (
+                        <li key={point} className="flex items-start gap-2">
+                          <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[#1E3A5F]" />
+                          <span>{point}</span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
 
                   <div className="mt-6 pt-2">
                     <button
                       type="button"
                       onClick={() => handleExploreService(service.categoryValue)}
-                      aria-label={`Explore ${service.title} service`}
-                      className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 transition-colors hover:text-blue-700 focus:outline-none focus:underline"
+                      className="inline-flex items-center gap-2 text-sm font-semibold text-[#1E3A5F] transition-colors hover:text-slate-900"
                     >
-                      Explore Service
+                      Explore Services
                       <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
                     </button>
                   </div>
-                </article>
-              );
-            })}
+                </div>
+              </article>
+            ))}
+          </div>
+
+          {/* Typographic Two-Column Companion Row for Research & General Content */}
+          <div className="mt-8 grid grid-cols-1 gap-8 md:grid-cols-2">
+            {SPECIALIST_SERVICES.map((service) => (
+              <article
+                key={service.title}
+                className="group flex flex-col justify-between rounded-md border border-[#DFD7CA] bg-[#F3EFE8]/70 p-6 transition-all duration-200 hover:border-slate-400 hover:bg-white sm:p-8"
+              >
+                <div>
+                  <span className="font-mono text-[11px] font-semibold tracking-[0.16em] text-[#8C7A63]">
+                    {service.code}
+                  </span>
+                  <h3 className="mt-2 font-serif text-2xl font-semibold text-slate-900">
+                    {service.title}
+                  </h3>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600">{service.summary}</p>
+                  <ul className="mt-5 grid grid-cols-1 gap-2 border-t border-[#E6DFD3] pt-4 text-sm text-slate-700 sm:grid-cols-2">
+                    {service.points.map((point) => (
+                      <li key={point} className="flex items-start gap-2">
+                        <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[#1E3A5F]" />
+                        <span>{point}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="mt-6 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => handleExploreService(service.categoryValue)}
+                    className="inline-flex items-center gap-2 text-sm font-semibold text-[#1E3A5F] transition-colors hover:text-slate-900"
+                  >
+                    Explore Services
+                    <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+                  </button>
+                </div>
+              </article>
+            ))}
           </div>
         </Reveal>
       </div>

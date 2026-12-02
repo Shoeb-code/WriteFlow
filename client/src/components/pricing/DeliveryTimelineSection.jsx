@@ -13,19 +13,19 @@ export default function DeliveryTimelineSection() {
   return (
     <section
       aria-labelledby="delivery-timeline-heading"
-      className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm sm:p-10"
+      className="rounded-md border border-[#DFD7CA] bg-white p-6 shadow-xs sm:p-10"
     >
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start">
         {/* Left Explanation */}
         <div className="space-y-5 lg:col-span-5">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-indigo-700">
+          <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.2em] text-[#7A6A56]">
             <CalendarClock className="h-3.5 w-3.5" />
             Delivery Estimates
-          </span>
+          </p>
 
           <h2
             id="delivery-timeline-heading"
-            className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl"
+            className="font-serif text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl"
           >
             When Can You Expect Your Work?
           </h2>
@@ -38,15 +38,15 @@ export default function DeliveryTimelineSection() {
           <ul className="space-y-2.5 text-sm text-slate-700">
             {DEPENDENCY_FACTORS.map((factor) => (
               <li key={factor} className="flex items-center gap-2.5">
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-blue-600" />
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#1E3A5F]" />
                 <span>{factor}</span>
               </li>
             ))}
           </ul>
 
-          <div className="rounded-2xl border border-blue-100 bg-blue-50/70 p-4 text-xs leading-relaxed text-slate-700">
+          <div className="rounded-md border border-[#DFD7CA] bg-[#FAF8F5] p-4 text-xs leading-relaxed text-slate-700">
             <div className="flex items-start gap-2.5">
-              <LayoutDashboard className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+              <LayoutDashboard className="mt-0.5 h-4 w-4 shrink-0 text-[#1E3A5F]" />
               <p className="font-medium text-slate-800">
                 Your confirmed delivery date will be visible in your personal dashboard.
               </p>
@@ -56,9 +56,9 @@ export default function DeliveryTimelineSection() {
 
         {/* Right Illustrative Estimates Table */}
         <div className="space-y-4 lg:col-span-7">
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-50/50">
-            <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-5 py-3.5">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+          <div className="overflow-hidden rounded-md border border-[#DFD7CA] bg-[#FAF8F5]">
+            <div className="flex items-center justify-between border-b border-[#E6DFD3] bg-[#F3EFE8] px-5 py-3.5">
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-700">
                 Illustrative Turnaround Guide
               </span>
               <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500">
@@ -67,21 +67,21 @@ export default function DeliveryTimelineSection() {
               </span>
             </div>
 
-            <div className="divide-y divide-slate-200/80 bg-white">
+            <div className="divide-y divide-[#E6DFD3] bg-white">
               {DELIVERY_TIMELINE_ESTIMATES.map((row) => (
                 <div
                   key={row.range}
                   className="flex items-center justify-between gap-4 px-5 py-4 text-sm"
                 >
                   <div className="flex items-center gap-2.5 font-semibold text-slate-900">
-                    <Layers className="h-4 w-4 text-blue-600" />
+                    <Layers className="h-4 w-4 text-[#1E3A5F]" />
                     <span>{row.range}</span>
                   </div>
                   <span
-                    className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                    className={`rounded-sm px-3 py-1 text-xs font-semibold ${
                       row.maxDays === null
-                        ? 'bg-slate-100 text-slate-700'
-                        : 'bg-blue-50 text-blue-700'
+                        ? 'bg-[#F3EFE8] text-slate-700'
+                        : 'bg-[#EEF2F6] text-[#1E3A5F]'
                     }`}
                   >
                     {row.estimate}

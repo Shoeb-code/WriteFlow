@@ -6,37 +6,42 @@ const FAQS = [
   {
     question: 'What is WriteFlow?',
     answer:
-      'WriteFlow is an online writing request management platform that lets clients submit structured writing requirements, communicate directly with the admin team, and track progress and delivery dates from a unified dashboard.',
+      'WriteFlow is an online writing request management platform that connects clients and our editorial team in one structured workspace to submit briefs, exchange messages, and follow progress.',
   },
   {
-    question: 'How do I submit a writing request?',
+    question: 'What types of writing requests can I submit?',
     answer:
-      'Create a client account or sign in, open the New Request form from your dashboard, choose your writing category, specify your word count or page count and preferred delivery date, add instructions or reference files, and submit.',
+      'You can submit requests across Academic Writing, Research Writing, Business Writing, Article and Blog Writing, Technical Writing, General Content Writing, or custom Other requirements.',
   },
   {
-    question: 'Can I track my request status?',
+    question: 'How do I submit a new request?',
     answer:
-      'Yes. Every submitted request displays its live stage in your dashboard—from Pending and Under Review through Accepted, In Progress, and Completed—along with a full activity timeline.',
+      'Create an account or sign in, open the New Request form from your dashboard, select your writing category and preferred delivery date, enter your page or word count, describe your requirements, and submit.',
   },
   {
-    question: 'How will I receive updates from the admin?',
+    question: 'Can I upload reference documents?',
     answer:
-      'Admin status changes, assigned delivery dates, and direct messages appear inside your request workspace and dashboard with unread message indicators so nothing is missed.',
-  },
-  {
-    question: 'Can I change my preferred delivery date?',
-    answer:
-      'You select a preferred delivery date when submitting your request. Our admin team reviews the timeline and confirms or coordinates an assigned delivery date with you directly inside the request thread.',
+      'Yes. You can attach up to 5 reference files (such as PDFs, Word documents, outlines, or images) when submitting your request and share additional files inside request messages.',
   },
   {
     question: 'How can I communicate with the admin?',
     answer:
-      'Each request has a built-in conversation thread where you and the admin team can exchange messages and file attachments at any stage of the workflow.',
+      'Every request includes a built-in conversation thread where you and the admin team can exchange clarifications, feedback, and updates directly inside your dashboard.',
+  },
+  {
+    question: 'How will I know my delivery date?',
+    answer:
+      'You select a preferred delivery date during submission. Once the admin reviews your request, an assigned delivery date is confirmed and displayed directly on your request card and dashboard.',
+  },
+  {
+    question: 'Can I track my request?',
+    answer:
+      'Yes. Your dashboard shows the live stage of each request—such as Pending, Under Review, Accepted, In Progress, or Completed—alongside a chronological status history.',
   },
   {
     question: 'Can I submit multiple requests?',
     answer:
-      'Yes. You can submit and manage multiple writing requests simultaneously from your personal dashboard, each with its own status, delivery date, files, and message thread.',
+      'Yes. You can submit and manage multiple writing requests simultaneously from your personal dashboard, each with its own status, assigned delivery date, files, and message thread.',
   },
 ];
 
@@ -51,35 +56,30 @@ export default function FAQSection() {
     <section
       id="faq"
       aria-labelledby="faq-heading"
-      className="scroll-mt-20 border-t border-slate-200/80 bg-slate-50 py-16 sm:py-24"
+      className="scroll-mt-20 border-b border-[#E6DFD3] bg-white py-16 sm:py-24"
     >
-      <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
         <Reveal>
           <div className="text-center">
-            <span className="inline-flex items-center rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-blue-700">
-              FAQ
-            </span>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#7A6A56]">
+              Frequently Asked Questions
+            </p>
             <h2
               id="faq-heading"
-              className="mt-3 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl"
+              className="mt-3 font-serif text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl"
             >
-              Frequently Asked Questions
+              Answers to Common Questions
             </h2>
           </div>
 
-          <div className="mt-10 space-y-3">
+          <div className="mt-12 divide-y divide-[#E6DFD3] border-y border-[#E6DFD3]">
             {FAQS.map((item, idx) => {
               const isOpen = openIndex === idx;
               const panelId = `faq-panel-${idx}`;
               const buttonId = `faq-button-${idx}`;
 
               return (
-                <div
-                  key={item.question}
-                  className={`overflow-hidden rounded-2xl border bg-white transition-colors ${
-                    isOpen ? 'border-blue-200 shadow-sm' : 'border-slate-200/90 hover:border-slate-300'
-                  }`}
-                >
+                <div key={item.question}>
                   <h3 className="m-0">
                     <button
                       id={buttonId}
@@ -87,12 +87,12 @@ export default function FAQSection() {
                       onClick={() => toggleItem(idx)}
                       aria-expanded={isOpen}
                       aria-controls={panelId}
-                      className="flex w-full items-center justify-between gap-4 px-6 py-4 text-left text-sm font-semibold text-slate-900 sm:text-base focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-inset"
+                      className="flex w-full items-center justify-between gap-4 py-5 text-left text-base font-medium text-slate-900 transition-colors hover:text-[#1E3A5F] focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
                     >
                       <span>{item.question}</span>
                       <ChevronDown
                         className={`h-4 w-4 shrink-0 text-slate-500 transition-transform duration-300 ${
-                          isOpen ? 'rotate-180 text-blue-600' : ''
+                          isOpen ? 'rotate-180 text-slate-900' : ''
                         }`}
                       />
                     </button>
@@ -107,7 +107,7 @@ export default function FAQSection() {
                     }`}
                   >
                     <div className="overflow-hidden">
-                      <p className="border-t border-slate-100 px-6 pb-5 pt-3 text-sm leading-relaxed text-slate-600">
+                      <p className="pb-5 pr-8 text-sm leading-relaxed text-slate-600">
                         {item.answer}
                       </p>
                     </div>
