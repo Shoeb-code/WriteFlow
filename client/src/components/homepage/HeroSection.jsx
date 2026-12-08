@@ -8,14 +8,10 @@ export default function HeroSection() {
   const navigate = useNavigate();
 
   const handleStartProject = () => {
-    if (isAuthenticated && !isAdmin) {
-      navigate('/client/requests/new');
-    } else if (isAuthenticated && isAdmin) {
+    if (isAuthenticated && isAdmin) {
       navigate('/admin/requests');
     } else {
-      navigate('/register', {
-        state: { redirectTo: '/client/requests/new' },
-      });
+      navigate('/register');
     }
   };
 
