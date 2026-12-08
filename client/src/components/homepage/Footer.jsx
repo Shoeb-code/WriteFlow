@@ -6,7 +6,6 @@ export default function Footer() {
   const { isAuthenticated, isAdmin } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const dashboardPath = isAdmin ? '/admin/dashboard' : '/client/dashboard';
 
   const scrollToSection = (e, id) => {
     e.preventDefault();
@@ -105,25 +104,22 @@ export default function Footer() {
             </ul>
           </div>
 
-          {/* Column 3: Account */}
+          {/* Column 3: Quick Links */}
           <div>
             <h3 className="text-xs font-semibold uppercase tracking-[0.18em] text-[#C7B8A1]">
-              Account
+              Work &amp; Console
             </h3>
             <ul className="mt-4 space-y-2.5 text-sm">
-              {isAuthenticated ? (
+              {isAuthenticated && isAdmin ? (
                 <>
                   <li>
-                    <Link to={dashboardPath} className="transition-colors hover:text-white">
-                      {isAdmin ? 'Admin Dashboard' : 'Client Dashboard'}
+                    <Link to="/admin/dashboard" className="transition-colors hover:text-white">
+                      Admin Dashboard
                     </Link>
                   </li>
                   <li>
-                    <Link
-                      to={isAdmin ? '/admin/requests' : '/client/requests/new'}
-                      className="transition-colors hover:text-white"
-                    >
-                      {isAdmin ? 'Manage Requests' : 'Submit Request'}
+                    <Link to="/admin/requests" className="transition-colors hover:text-white">
+                      Manage Requests
                     </Link>
                   </li>
                   <li>
