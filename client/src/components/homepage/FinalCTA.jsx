@@ -6,9 +6,6 @@ import Reveal from './Reveal';
 export default function FinalCTA() {
   const { isAuthenticated, isAdmin } = useAuth();
 
-  const dashboardPath = isAdmin ? '/admin/dashboard' : '/client/dashboard';
-  const requestPath = isAdmin ? '/admin/requests' : '/client/requests/new';
-
   return (
     <section aria-labelledby="final-cta-heading" className="bg-[#FAF8F5] py-16 sm:py-20">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -29,20 +26,20 @@ export default function FinalCTA() {
             </p>
 
             <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
-              {isAuthenticated ? (
+              {isAuthenticated && isAdmin ? (
                 <>
                   <Link
-                    to={requestPath}
+                    to="/admin/requests"
                     className="inline-flex items-center gap-2 rounded-md bg-white px-6 py-3.5 text-sm font-semibold text-slate-900 transition-colors hover:bg-[#FAF8F5]"
                   >
-                    {isAdmin ? 'Manage Requests' : 'Start Your Request'}
+                    Manage Requests
                     <ArrowRight className="h-4 w-4" />
                   </Link>
                   <Link
-                    to={dashboardPath}
+                    to="/admin/dashboard"
                     className="inline-flex items-center gap-2 rounded-md border border-slate-500 px-6 py-3.5 text-sm font-medium text-white transition-colors hover:border-white hover:bg-white/10"
                   >
-                    Go to Dashboard
+                    Go to Admin Dashboard
                   </Link>
                 </>
               ) : (
