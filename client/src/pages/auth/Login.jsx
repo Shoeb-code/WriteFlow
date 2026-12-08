@@ -21,8 +21,8 @@ export default function Login() {
     defaultValues: { email: '', password: '' },
   });
 
-  if (isAuthenticated) {
-    return <Navigate to={isAdmin ? '/admin/dashboard' : '/client/dashboard'} replace />;
+  if (isAuthenticated && isAdmin) {
+    return <Navigate to="/admin/dashboard" replace />;
   }
 
   const onSubmit = async (values) => {
@@ -31,12 +31,9 @@ export default function Login() {
       await refreshProfile();
       toast.success(`Welcome back, ${user.name}!`);
       if (user.role === 'admin') {
-        navigate('/admin/dashboard', { replace: true });
+        navigate(location.state?.from?.pathname || '/admin/dashboard', { replace: true });
       } else {
-        const redirectTarget =
-          location.state?.from?.pathname ||
-          (sessionStorage.getItem('writeflow_pending_quote') ? '/client/requests/new' : '/client/dashboard');
-        navigate(redirectTarget, { replace: true });
+        navigate('/register', { replace: true });
       }
     } catch (error) {
       toast.error(error.message || 'Unable to sign in');
@@ -83,9 +80,12 @@ export default function Login() {
               </div>
               <span className="text-lg font-bold text-slate-900">WriteFlow</span>
             </div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Sign in to your account</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+              Administrator Sign In
+            </h1>
             <p className="mt-1.5 text-sm text-slate-500">
-              Enter your credentials to access your client or administrator workspace.
+              Sign in with your WriteFlow administrator credentials to manage client requests,
+              pricing, and reviews.
             </p>
           </div>
 
