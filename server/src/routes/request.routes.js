@@ -12,6 +12,7 @@ import { requireClient } from '../middleware/admin.middleware.js';
 import { createRateLimiter } from '../middleware/rateLimit.middleware.js';
 import { uploadAttachments } from '../middleware/upload.middleware.js';
 import { validateBody } from '../middleware/validate.middleware.js';
+import { normalizeIndianPhone } from '../utils/constants.js';
 import { createWorkRequestSchema } from '../validators/request.validator.js';
 
 const router = Router();
@@ -28,15 +29,35 @@ const referenceLookupRateLimiter = createRateLimiter({
   message: 'Too many status lookup attempts. Please wait a few minutes.',
 });
 
-const otpRateLimiter = createRateLimiter({
+const otpSendIpLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   maxRequests: 15,
-  message: 'Too many OTP requests. Please wait a few minutes before trying again.',
+  message: 'Too many OTP requests from this network. Please wait a few minutes before trying again.',
 });
 
-// Phone OTP endpoints for public order verification
-router.post('/otp/send', otpRateLimiter, requestPhoneOtp);
-router.post('/otp/verify', otpRateLimiter, confirmPhoneOtp);
+const otpSendPhoneLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 6,
+  keyGenerator: (req) => normalizeIndianPhone(req.body?.phone),
+  message: 'Too many OTP requests for this phone number. Please wait before trying again.',
+});
+
+const otpVerifyIpLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 30,
+  message: 'Too many OTP verification attempts from this network. Please wait and try again.',
+});
+
+const otpVerifyPhoneLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 15,
+  keyGenerator: (req) => normalizeIndianPhone(req.body?.phone),
+  message: 'Too many OTP verification attempts for this phone number. Please wait and try again.',
+});
+
+// Phone OTP endpoints for public work request phone verification
+router.post('/otp/send', otpSendIpLimiter, otpSendPhoneLimiter, requestPhoneOtp);
+router.post('/otp/verify', otpVerifyIpLimiter, otpVerifyPhoneLimiter, confirmPhoneOtp);
 
 // Public work request submission (no client account required)
 router.post(
