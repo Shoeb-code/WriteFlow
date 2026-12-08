@@ -2,50 +2,46 @@ import crypto from 'crypto';
 import PhoneOtp from '../models/PhoneOtp.model.js';
 import ApiError from '../utils/ApiError.js';
 import { normalizeIndianPhone } from '../utils/constants.js';
+import { deliverOtpSms } from './sms.service.js';
 
-const OTP_TTL_MS = 10 * 60 * 1000;
-const VERIFIED_TOKEN_TTL_MS = 20 * 60 * 1000;
-const RESEND_COOLDOWN_MS = 30 * 1000;
-const MAX_VERIFY_ATTEMPTS = 5;
+function getOtpPolicy() {
+  const otpLength = Math.max(4, Math.min(8, Number(process.env.OTP_LENGTH) || 6));
+  const expirySeconds = Math.max(60, Number(process.env.OTP_EXPIRY_SECONDS) || 300); // 5 minutes
+  const resendCooldownSeconds = Math.max(15, Number(process.env.OTP_RESEND_COOLDOWN) || 60); // 60 seconds
+  const maxAttempts = Math.max(1, Number(process.env.OTP_MAX_ATTEMPTS) || 5);
+  const verifiedTokenTtlMs = 20 * 60 * 1000;
+
+  return {
+    otpLength,
+    expirySeconds,
+    expiryMs: expirySeconds * 1000,
+    resendCooldownSeconds,
+    resendCooldownMs: resendCooldownSeconds * 1000,
+    maxAttempts,
+    verifiedTokenTtlMs,
+  };
+}
 
 function hashSecret(value) {
   const secret = process.env.JWT_SECRET || 'writeflow-otp-fallback';
   return crypto.createHmac('sha256', secret).update(String(value)).digest('hex');
 }
 
+function hashesEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'));
+}
+
 function maskPhone(normalizedPhone) {
   return normalizedPhone.replace(/(\+91)\d{6}(\d{4})/, '$1 ******$2');
 }
 
-async function deliverOtpViaSms({ phone, otp }) {
-  // Hook for external SMS provider (Fast2SMS / Twilio) when configured in .env
-  if (process.env.FAST2SMS_API_KEY) {
-    const localDigits = phone.replace(/^\+91/, '');
-    const response = await fetch('https://www.fast2sms.com/dev/bulkV2', {
-      method: 'POST',
-      headers: {
-        authorization: process.env.FAST2SMS_API_KEY,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        route: 'q',
-        message: `Your WriteFlow verification OTP is ${otp}. Valid for 10 minutes.`,
-        language: 'english',
-        numbers: localDigits,
-      }),
-    });
-    if (!response.ok) {
-      throw new ApiError(502, 'Unable to deliver SMS OTP right now. Please try again.');
-    }
-    return { deliveryMode: 'sms', demoOtp: null };
-  }
-
-  console.log(`[WriteFlow Phone OTP] ${phone} -> ${otp}`);
-  const exposeDemo = process.env.NODE_ENV !== 'production' || process.env.ALLOW_DEMO_OTP === 'true';
-  return {
-    deliveryMode: 'demo',
-    demoOtp: exposeDemo ? otp : null,
-  };
+function generateNumericOtp(length = 6) {
+  const min = 10 ** (length - 1);
+  const max = 10 ** length;
+  return String(crypto.randomInt(min, max));
 }
 
 export async function sendPhoneOtp(rawPhone) {
@@ -54,38 +50,50 @@ export async function sendPhoneOtp(rawPhone) {
     throw new ApiError(400, 'Please enter a valid 10-digit Indian mobile number.');
   }
 
-  const latest = await PhoneOtp.findOne({ phone }).sort({ createdAt: -1 });
+  const policy = getOtpPolicy();
+
+  const latest = await PhoneOtp.findOne({ phone, purpose: 'work_request' }).sort({ createdAt: -1 });
   if (latest && latest.lastSentAt) {
     const elapsedMs = Date.now() - latest.lastSentAt.getTime();
-    if (elapsedMs < RESEND_COOLDOWN_MS) {
-      const waitSeconds = Math.ceil((RESEND_COOLDOWN_MS - elapsedMs) / 1000);
+    if (elapsedMs < policy.resendCooldownMs) {
+      const waitSeconds = Math.ceil((policy.resendCooldownMs - elapsedMs) / 1000);
       throw new ApiError(429, `Please wait ${waitSeconds}s before requesting another OTP.`);
     }
   }
 
-  const otp = String(crypto.randomInt(100000, 1000000));
-  const otpHash = hashSecret(`${phone}:${otp}`);
+  const otp = generateNumericOtp(policy.otpLength);
+  const otpHash = hashSecret(`work_request:${phone}:${otp}`);
 
-  await PhoneOtp.deleteMany({ phone });
+  // Remove previous OTP attempts/tokens for this phone so only the latest code stays valid
+  await PhoneOtp.deleteMany({ phone, purpose: 'work_request' });
 
   await PhoneOtp.create({
     phone,
+    purpose: 'work_request',
     otpHash,
     attempts: 0,
     verified: false,
     verificationTokenHash: null,
     lastSentAt: new Date(),
-    expiresAt: new Date(Date.now() + OTP_TTL_MS),
+    expiresAt: new Date(Date.now() + policy.expiryMs),
   });
 
-  const delivery = await deliverOtpViaSms({ phone, otp });
+  const delivery = await deliverOtpSms({
+    phone,
+    otp,
+    expiryMinutes: Math.max(1, Math.round(policy.expirySeconds / 60)),
+  });
 
   return {
     phone,
     maskedPhone: maskPhone(phone),
-    expiresInSeconds: Math.floor(OTP_TTL_MS / 1000),
-    resendCooldownSeconds: Math.floor(RESEND_COOLDOWN_MS / 1000),
-    ...delivery,
+    expiresInSeconds: policy.expirySeconds,
+    resendCooldownSeconds: policy.resendCooldownSeconds,
+    deliveryMode: delivery.deliveryMode,
+    // Never expose demoOtp in production
+    ...(process.env.NODE_ENV !== 'production' && delivery.demoOtp
+      ? { demoOtp: delivery.demoOtp }
+      : {}),
   };
 }
 
@@ -95,25 +103,31 @@ export async function verifyPhoneOtp({ phone: rawPhone, otp: rawOtp }) {
     throw new ApiError(400, 'Please enter a valid 10-digit Indian mobile number.');
   }
 
+  const policy = getOtpPolicy();
   const otp = String(rawOtp || '').trim();
-  if (!/^\d{6}$/.test(otp)) {
-    throw new ApiError(400, 'Please enter the 6-digit OTP sent to your phone.');
+  const otpPattern = new RegExp(`^\\d{${policy.otpLength}}$`);
+  if (!otpPattern.test(otp)) {
+    throw new ApiError(400, `Please enter the ${policy.otpLength}-digit OTP sent to your phone.`);
   }
 
-  const record = await PhoneOtp.findOne({ phone }).sort({ createdAt: -1 });
+  const record = await PhoneOtp.findOne({ phone, purpose: 'work_request' }).sort({ createdAt: -1 });
   if (!record || record.expiresAt.getTime() < Date.now()) {
     throw new ApiError(400, 'OTP has expired or was not requested. Please tap Send OTP.');
   }
 
-  if (record.attempts >= MAX_VERIFY_ATTEMPTS) {
+  if (record.verified) {
+    throw new ApiError(400, 'This OTP has already been used. Request a new OTP if needed.');
+  }
+
+  if (record.attempts >= policy.maxAttempts) {
     throw new ApiError(429, 'Too many incorrect OTP attempts. Please request a new OTP.');
   }
 
-  const expectedHash = hashSecret(`${phone}:${otp}`);
-  if (expectedHash !== record.otpHash) {
+  const expectedHash = hashSecret(`work_request:${phone}:${otp}`);
+  if (!hashesEqual(expectedHash, record.otpHash)) {
     record.attempts += 1;
     await record.save();
-    const remaining = Math.max(0, MAX_VERIFY_ATTEMPTS - record.attempts);
+    const remaining = Math.max(0, policy.maxAttempts - record.attempts);
     throw new ApiError(
       400,
       remaining > 0
@@ -124,8 +138,8 @@ export async function verifyPhoneOtp({ phone: rawPhone, otp: rawOtp }) {
 
   const verificationToken = crypto.randomBytes(24).toString('hex');
   record.verified = true;
-  record.verificationTokenHash = hashSecret(verificationToken);
-  record.expiresAt = new Date(Date.now() + VERIFIED_TOKEN_TTL_MS);
+  record.verificationTokenHash = hashSecret(`work_request:${phone}:${verificationToken}`);
+  record.expiresAt = new Date(Date.now() + policy.verifiedTokenTtlMs);
   await record.save();
 
   return {
@@ -138,12 +152,13 @@ export async function verifyPhoneOtp({ phone: rawPhone, otp: rawOtp }) {
 export async function consumeOtpVerificationToken({ phone: rawPhone, token }) {
   const phone = normalizeIndianPhone(rawPhone);
   if (!phone || !token) {
-    throw new ApiError(400, 'Phone OTP verification is required before confirming your order.');
+    throw new ApiError(400, 'Phone OTP verification is required before submitting your request.');
   }
 
-  const tokenHash = hashSecret(token);
-  const record = await PhoneOtp.findOne({
+  const tokenHash = hashSecret(`work_request:${phone}:${token}`);
+  const record = await PhoneOtp.findOneAndDelete({
     phone,
+    purpose: 'work_request',
     verified: true,
     verificationTokenHash: tokenHash,
     expiresAt: { $gt: new Date() },
@@ -152,11 +167,10 @@ export async function consumeOtpVerificationToken({ phone: rawPhone, token }) {
   if (!record) {
     throw new ApiError(
       400,
-      'Your phone OTP verification has expired or does not match this number. Please verify again.'
+      'Your phone OTP verification has expired, already been used, or does not match this number. Please verify again.'
     );
   }
 
-  await PhoneOtp.deleteOne({ _id: record._id });
   return {
     phoneVerified: true,
     phoneVerifiedAt: new Date(),
