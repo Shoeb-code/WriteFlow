@@ -8,6 +8,12 @@ const phoneOtpSchema = new mongoose.Schema(
       trim: true,
       index: true,
     },
+    purpose: {
+      type: String,
+      enum: ['work_request'],
+      default: 'work_request',
+      required: true,
+    },
     otpHash: {
       type: String,
       required: true,
@@ -39,6 +45,8 @@ const phoneOtpSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+phoneOtpSchema.index({ phone: 1, purpose: 1, createdAt: -1 });
 
 const PhoneOtp = mongoose.model('PhoneOtp', phoneOtpSchema);
 
