@@ -16,6 +16,7 @@ import {
 import { deleteStoredFile } from '../middleware/upload.middleware.js';
 import notificationService from './notification.service.js';
 import { resolveActivePublishedPlan } from './pricing.service.js';
+import { consumeOtpVerificationToken } from './otp.service.js';
 
 const PENDING_STATUS_GROUP = [
   'Pending',
@@ -182,6 +183,19 @@ export async function createWritingRequest({ clientUser = null, payload, attachm
     }
   }
 
+  let otpVerificationResult = { phoneVerified: false, phoneVerifiedAt: null };
+  if (payload.otpVerificationToken && payload.otpVerificationToken.trim()) {
+    otpVerificationResult = await consumeOtpVerificationToken({
+      phone: normalizedPhone,
+      token: payload.otpVerificationToken.trim(),
+    });
+  } else if (!clientUser) {
+    throw new ApiError(
+      400,
+      'Please verify your phone number with OTP before confirming your request.'
+    );
+  }
+
   const rawDate = payload.preferredCompletionDate || payload.preferredDeliveryDate;
   const preferredDate = new Date(rawDate);
   if (Number.isNaN(preferredDate.getTime())) {
@@ -234,6 +248,10 @@ export async function createWritingRequest({ clientUser = null, payload, attachm
       name: payload.name.trim(),
       phone: normalizedPhone,
       whatsappNumber: normalizedWhatsapp,
+      preferredContactMethod: payload.preferredContactMethod?.trim() || 'Call or WhatsApp',
+      bestTimeToContact: payload.bestTimeToContact?.trim() || 'Anytime',
+      phoneVerified: otpVerificationResult.phoneVerified,
+      phoneVerifiedAt: otpVerificationResult.phoneVerifiedAt,
     },
     workDetails: {
       workType: payload.workType,

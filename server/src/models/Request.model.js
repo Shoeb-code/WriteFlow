@@ -105,6 +105,26 @@ const requestSchema = new mongoose.Schema(
         trim: true,
         default: '',
       },
+      preferredContactMethod: {
+        type: String,
+        trim: true,
+        maxlength: [60, 'Preferred contact method cannot exceed 60 characters'],
+        default: 'Call or WhatsApp',
+      },
+      bestTimeToContact: {
+        type: String,
+        trim: true,
+        maxlength: [80, 'Best time to contact cannot exceed 80 characters'],
+        default: 'Anytime',
+      },
+      phoneVerified: {
+        type: Boolean,
+        default: false,
+      },
+      phoneVerifiedAt: {
+        type: Date,
+        default: null,
+      },
     },
     workDetails: {
       workType: {

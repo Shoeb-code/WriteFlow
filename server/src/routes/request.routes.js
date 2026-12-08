@@ -1,9 +1,11 @@
 import { Router } from 'express';
 import {
+  confirmPhoneOtp,
   createRequest,
   getMyRequests,
   getRequestById,
   getRequestByReference,
+  requestPhoneOtp,
 } from '../controllers/request.controller.js';
 import { authenticate, optionalAuthenticate } from '../middleware/auth.middleware.js';
 import { requireClient } from '../middleware/admin.middleware.js';
@@ -25,6 +27,16 @@ const referenceLookupRateLimiter = createRateLimiter({
   maxRequests: 60,
   message: 'Too many status lookup attempts. Please wait a few minutes.',
 });
+
+const otpRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 15,
+  message: 'Too many OTP requests. Please wait a few minutes before trying again.',
+});
+
+// Phone OTP endpoints for public order verification
+router.post('/otp/send', otpRateLimiter, requestPhoneOtp);
+router.post('/otp/verify', otpRateLimiter, confirmPhoneOtp);
 
 // Public work request submission (no client account required)
 router.post(

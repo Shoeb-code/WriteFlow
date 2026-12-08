@@ -39,6 +39,18 @@ export const createWorkRequestSchema = z
       .refine((val) => !val || Boolean(normalizeIndianPhone(val)), {
         message: 'Please enter a valid 10-digit Indian WhatsApp number',
       }),
+    preferredContactMethod: z
+      .string()
+      .trim()
+      .max(60, 'Preferred contact method cannot exceed 60 characters')
+      .optional()
+      .default('Call or WhatsApp'),
+    bestTimeToContact: z
+      .string()
+      .trim()
+      .max(80, 'Best time to contact cannot exceed 80 characters')
+      .optional()
+      .default('Anytime'),
 
     // Type of Work & Details
     workType: z.enum(ALL_SUPPORTED_WORK_TYPES, {
@@ -150,6 +162,12 @@ export const createWorkRequestSchema = z
       .string()
       .trim()
       .max(100)
+      .optional()
+      .default(''),
+    otpVerificationToken: z
+      .string()
+      .trim()
+      .max(200)
       .optional()
       .default(''),
   })

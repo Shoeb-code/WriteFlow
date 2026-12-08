@@ -9,6 +9,16 @@ export const requestService = {
     return data.data;
   },
 
+  async sendPhoneOtp(phone) {
+    const { data } = await api.post('/requests/otp/send', { phone });
+    return data.data;
+  },
+
+  async verifyPhoneOtp({ phone, otp }) {
+    const { data } = await api.post('/requests/otp/verify', { phone, otp });
+    return data.data;
+  },
+
   async getReferenceStatus(referenceId, token) {
     const { data } = await api.get(`/requests/reference/${encodeURIComponent(referenceId)}`, {
       params: { token },

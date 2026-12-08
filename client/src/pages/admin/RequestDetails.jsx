@@ -627,7 +627,15 @@ export default function AdminRequestDetails() {
                     <Phone className="h-4 w-4 text-slate-400" />
                     {clientPhone}
                   </a>
-                  <span className="text-[11px] text-slate-400">Primary</span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      request.clientInfo?.phoneVerified
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : 'text-slate-400'
+                    }`}
+                  >
+                    {request.clientInfo?.phoneVerified ? 'OTP Verified' : 'Primary'}
+                  </span>
                 </div>
               )}
 
@@ -651,9 +659,23 @@ export default function AdminRequestDetails() {
                 </div>
               )}
 
-              <div className="flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs text-slate-500">
-                <span>Requests from this number</span>
-                <span className="font-semibold text-slate-800">{clientSummary.totalRequests}</span>
+              <div className="space-y-1.5 border-t border-slate-100 pt-2.5 text-xs text-slate-500">
+                <div className="flex items-center justify-between">
+                  <span>Preferred Channel</span>
+                  <span className="font-semibold text-slate-800">
+                    {request.clientInfo?.preferredContactMethod || 'Call or WhatsApp'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span>Best Time to Contact</span>
+                  <span className="font-semibold text-slate-800">
+                    {request.clientInfo?.bestTimeToContact || 'Anytime'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span>Requests from this number</span>
+                  <span className="font-semibold text-slate-800">{clientSummary.totalRequests}</span>
+                </div>
               </div>
             </div>
           </section>

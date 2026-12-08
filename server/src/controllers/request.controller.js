@@ -8,6 +8,20 @@ import {
   getClientRequests,
   getPublicRequestByReference,
 } from '../services/request.service.js';
+import { sendPhoneOtp, verifyPhoneOtp } from '../services/otp.service.js';
+
+export const requestPhoneOtp = asyncHandler(async (req, res) => {
+  const result = await sendPhoneOtp(req.body?.phone);
+  res.status(200).json(new ApiResponse(200, result, 'Verification OTP sent to your phone number.'));
+});
+
+export const confirmPhoneOtp = asyncHandler(async (req, res) => {
+  const result = await verifyPhoneOtp({
+    phone: req.body?.phone,
+    otp: req.body?.otp,
+  });
+  res.status(200).json(new ApiResponse(200, result, 'Phone number verified successfully.'));
+});
 
 export const createRequest = asyncHandler(async (req, res) => {
   const attachments = await processUploadedFiles(req.files || []);

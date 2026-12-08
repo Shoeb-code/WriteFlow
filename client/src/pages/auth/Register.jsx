@@ -2,24 +2,25 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
-  AlertCircle,
   ArrowLeft,
   ArrowRight,
   Calendar,
   Check,
   CheckCircle2,
   Copy,
-  FileText,
   IndianRupee,
+  KeyRound,
   Loader2,
   Paperclip,
   Phone,
   ShieldCheck,
+  Sparkles,
   Trash2,
   UploadCloud,
 } from 'lucide-react';
 import Navbar from '../../components/homepage/Navbar';
 import Footer from '../../components/homepage/Footer';
+import SearchableCombobox from '../../components/common/SearchableCombobox';
 import { requestService } from '../../services/requestService';
 import { pricingService } from '../../services/pricingService';
 import {
@@ -30,20 +31,32 @@ import {
   normalizeIndianPhone,
   normalizePricingPlans,
   PRICING_PLANS,
-  REQUEST_PRICING_OPTIONS,
   WORDS_PER_PAGE,
   WORK_TYPE_DESCRIPTIONS,
   WORK_TYPE_FIELDS,
   WORK_TYPES,
 } from '../../utils/constants';
+import {
+  BEST_TIME_OPTIONS,
+  CONTACT_METHOD_OPTIONS,
+  COURSE_OPTIONS,
+  DEADLINE_NOTE_PRESETS,
+  DEADLINE_QUICK_DAYS,
+  DESCRIPTION_TEMPLATES,
+  INSTITUTION_OPTIONS,
+  LANGUAGE_OPTIONS,
+  NOTEBOOK_TYPE_OPTIONS,
+  PAGE_PRESETS,
+  SEMESTER_OPTIONS,
+  SUBJECT_OPTIONS,
+} from '../../utils/requestFormPresets';
 import { formatDate, formatFileSize } from '../../utils/formatDate';
 
 const STEPS = [
-  { id: 1, label: 'Contact Info' },
-  { id: 2, label: 'Work Details' },
-  { id: 3, label: 'Requirements & Files' },
-  { id: 4, label: 'Deadline & Pricing' },
-  { id: 5, label: 'Review & Submit' },
+  { id: 1, label: 'Work Details' },
+  { id: 2, label: 'Requirements & Files' },
+  { id: 3, label: 'Deadline & Pricing' },
+  { id: 4, label: 'Phone OTP & Confirm' },
 ];
 
 const ALLOWED_EXTENSIONS = new Set(['.pdf', '.doc', '.docx', '.jpg', '.jpeg', '.png']);
@@ -54,8 +67,17 @@ const ALLOWED_MIME_TYPES = new Set([
   'image/jpeg',
   'image/png',
 ]);
-const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
 const MAX_FILES = 5;
+const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
+
+function getDateIsoOffset(offsetDays = 0) {
+  const now = new Date();
+  const future = new Date(now.getTime() + offsetDays * 86400000);
+  const year = future.getFullYear();
+  const month = String(future.getMonth() + 1).padStart(2, '0');
+  const day = String(future.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
 
 function createSubmissionKey() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -64,13 +86,11 @@ function createSubmissionKey() {
   return `wf-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function getTodayIso() {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
+const WORK_TYPE_DROPDOWN_OPTIONS = WORK_TYPES.map((type) => ({
+  value: type,
+  label: type,
+  sublabel: WORK_TYPE_DESCRIPTIONS[type],
+}));
 
 export default function Register() {
   const location = useLocation();
@@ -89,9 +109,11 @@ export default function Register() {
     ? mapServiceCategoryToWorkType(initialPrefill.category)
     : 'Assignment';
 
-  const initialPlan = REQUEST_PRICING_OPTIONS.some((p) => p.id === initialPrefill?.pricingPlan)
-    ? initialPrefill.pricingPlan
-    : 'Standard';
+  const minDate = getDateIsoOffset(0);
+  const defaultDeadline =
+    initialPrefill?.preferredDeliveryDate && initialPrefill.preferredDeliveryDate >= minDate
+      ? initialPrefill.preferredDeliveryDate
+      : getDateIsoOffset(3);
 
   const [step, setStep] = useState(1);
   const [livePlans, setLivePlans] = useState(PRICING_PLANS);
@@ -102,32 +124,46 @@ export default function Register() {
   const [statusLookup, setStatusLookup] = useState(null);
   const [checkingStatus, setCheckingStatus] = useState(false);
 
+  const [sameAsPhone, setSameAsPhone] = useState(true);
+
+  // Phone OTP verification states (Step 4)
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpVerifying, setOtpVerifying] = useState(false);
+  const [otpInput, setOtpInput] = useState('');
+  const [otpVerifiedPhone, setOtpVerifiedPhone] = useState('');
+  const [otpVerificationToken, setOtpVerificationToken] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [demoOtpBanner, setDemoOtpBanner] = useState('');
+
   const [form, setForm] = useState({
-    // Step 1
-    name: '',
-    phone: '',
-    whatsappNumber: '',
-    // Step 2
+    // Step 1: Work Details
     workType: initialWorkType,
     customWorkType: '',
+    topic: '',
     subject: '',
     course: '',
     institution: '',
     semester: '',
-    topic: '',
-    numberOfPages: initialPrefill?.pages || 5,
+    notebookType: '',
+    numberOfPages: initialPrefill?.pages || 10,
     numberOfSubjects: '',
     numberOfExperiments: '',
-    notebookType: '',
-    // Step 3
+    // Step 2: Requirements & Files
     workFormat: 'Typed',
     language: 'English',
     description: '',
     additionalInstructions: '',
-    // Step 4
-    preferredCompletionDate: initialPrefill?.preferredDeliveryDate || '',
+    // Step 3: Deadline & Pricing
+    preferredCompletionDate: defaultDeadline,
     deadlineNotes: '',
-    pricingPlan: initialPlan,
+    pricingPlan: initialPrefill?.pricingPlan || 'Standard',
+    // Step 4: Contact, Phone & OTP Confirm
+    name: '',
+    phone: '',
+    whatsappNumber: '',
+    preferredContactMethod: 'Call or WhatsApp',
+    bestTimeToContact: 'Anytime (9 AM – 9 PM)',
   });
 
   const [attachments, setAttachments] = useState([]);
@@ -159,18 +195,25 @@ export default function Register() {
           });
         }
       })
-      .catch(() => {
-        // Keep default fallback pricing options on transient network failure
-      });
+      .catch(() => {});
     return () => {
       active = false;
     };
   }, []);
 
-  const pricingOptions = useMemo(() => buildRequestPricingOptions(livePlans), [livePlans]);
+  useEffect(() => {
+    if (resendCooldown <= 0) return undefined;
+    const timer = setTimeout(() => setResendCooldown((prev) => Math.max(0, prev - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [resendCooldown]);
 
+  const pricingOptions = useMemo(() => buildRequestPricingOptions(livePlans), [livePlans]);
   const fieldConfig = WORK_TYPE_FIELDS[form.workType] || WORK_TYPE_FIELDS.Other;
-  const minDate = getTodayIso();
+  const normalizedPhone = normalizeIndianPhone(form.phone);
+  const isCurrentPhoneVerified =
+    Boolean(normalizedPhone) &&
+    otpVerifiedPhone === normalizedPhone &&
+    Boolean(otpVerificationToken);
 
   const quote = calculateQuote({
     pricingPlan: form.pricingPlan,
@@ -181,10 +224,34 @@ export default function Register() {
 
   const updateField = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }));
+    if (key === 'phone') {
+      const nextNorm = normalizeIndianPhone(value);
+      if (nextNorm !== otpVerifiedPhone) {
+        setOtpVerifiedPhone('');
+        setOtpVerificationToken('');
+        setOtpSent(false);
+        setOtpInput('');
+        setDemoOtpBanner('');
+      }
+    }
     setErrors((prev) => {
       if (!prev[key]) return prev;
       const next = { ...prev };
       delete next[key];
+      return next;
+    });
+  };
+
+  const appendDescriptionTemplate = (snippet) => {
+    setForm((prev) => {
+      const current = prev.description.trim();
+      const nextText = current ? `${current}\n${snippet}` : snippet;
+      return { ...prev, description: nextText };
+    });
+    setErrors((prev) => {
+      if (!prev.description) return prev;
+      const next = { ...prev };
+      delete next.description;
       return next;
     });
   };
@@ -198,9 +265,7 @@ export default function Register() {
     for (const file of incoming) {
       const ext = `.${(file.name.split('.').pop() || '').toLowerCase()}`;
       if (!ALLOWED_EXTENSIONS.has(ext) || !ALLOWED_MIME_TYPES.has(file.type)) {
-        toast.error(
-          `Unsupported file "${file.name}". Allowed: PDF, DOC, DOCX, JPG, PNG.`
-        );
+        toast.error(`Unsupported file "${file.name}". Allowed: PDF, DOC, DOCX, JPG, PNG.`);
         continue;
       }
       if (file.size > MAX_FILE_SIZE_BYTES) {
@@ -227,18 +292,6 @@ export default function Register() {
     const nextErrors = {};
 
     if (targetStep === 1) {
-      if (!form.name.trim() || form.name.trim().length < 2) {
-        nextErrors.name = 'Please enter your full name (at least 2 characters).';
-      }
-      if (!normalizeIndianPhone(form.phone)) {
-        nextErrors.phone = 'Please enter a valid 10-digit Indian mobile number.';
-      }
-      if (form.whatsappNumber.trim() && !normalizeIndianPhone(form.whatsappNumber)) {
-        nextErrors.whatsappNumber = 'Please enter a valid 10-digit Indian WhatsApp number.';
-      }
-    }
-
-    if (targetStep === 2) {
       if (!form.workType) {
         nextErrors.workType = 'Please select a type of work.';
       }
@@ -266,22 +319,30 @@ export default function Register() {
       }
     }
 
-    if (targetStep === 3) {
+    if (targetStep === 2) {
       if (!form.description.trim() || form.description.trim().length < 10) {
         nextErrors.description =
-          'Please provide at least 10 characters describing your requirements.';
-      }
-      const pagesNum = Number(form.numberOfPages);
-      if (!Number.isInteger(pagesNum) || pagesNum < 1 || pagesNum > 2000) {
-        nextErrors.numberOfPages = 'Please enter a valid number of pages (1–2000).';
+          'Please provide at least 10 characters or click one of the quick prompt suggestions.';
       }
     }
 
-    if (targetStep === 4) {
+    if (targetStep === 3) {
       if (!form.preferredCompletionDate) {
         nextErrors.preferredCompletionDate = 'Please choose your preferred completion date.';
       } else if (form.preferredCompletionDate < minDate) {
         nextErrors.preferredCompletionDate = 'Completion date cannot be in the past.';
+      }
+    }
+
+    if (targetStep === 4) {
+      if (!form.name.trim() || form.name.trim().length < 2) {
+        nextErrors.name = 'Please enter your full name (at least 2 characters).';
+      }
+      if (!normalizeIndianPhone(form.phone)) {
+        nextErrors.phone = 'Please enter a valid 10-digit Indian mobile number.';
+      }
+      if (!sameAsPhone && form.whatsappNumber.trim() && !normalizeIndianPhone(form.whatsappNumber)) {
+        nextErrors.whatsappNumber = 'Please enter a valid 10-digit Indian WhatsApp number.';
       }
     }
 
@@ -291,7 +352,7 @@ export default function Register() {
 
   const handleNext = () => {
     if (validateStep(step)) {
-      setStep((s) => Math.min(5, s + 1));
+      setStep((s) => Math.min(4, s + 1));
     }
   };
 
@@ -300,14 +361,97 @@ export default function Register() {
     setStep((s) => Math.max(1, s - 1));
   };
 
-  const handleSubmitRequest = async () => {
-    // Re-validate steps 1-4 before sending
+  const handleSendOtp = async () => {
+    const validPhone = normalizeIndianPhone(form.phone);
+    if (!validPhone) {
+      setErrors((prev) => ({
+        ...prev,
+        phone: 'Please enter a valid 10-digit Indian mobile number.',
+      }));
+      return;
+    }
+
+    setOtpSending(true);
+    try {
+      const data = await requestService.sendPhoneOtp(form.phone.trim());
+      setOtpSent(true);
+      setResendCooldown(data.resendCooldownSeconds || 30);
+      if (data.demoOtp) {
+        setDemoOtpBanner(data.demoOtp);
+      } else {
+        setDemoOtpBanner('');
+      }
+      setErrors((prev) => {
+        const next = { ...prev };
+        delete next.otp;
+        return next;
+      });
+      toast.success(`Verification OTP sent to ${data.maskedPhone || validPhone}`);
+    } catch (error) {
+      toast.error(error.message || 'Unable to send OTP. Please try again.');
+    } finally {
+      setOtpSending(false);
+    }
+  };
+
+  const handleVerifyOtpOnly = async () => {
+    if (!normalizedPhone) {
+      setErrors((prev) => ({ ...prev, phone: 'Enter a valid 10-digit mobile number first.' }));
+      return null;
+    }
+    if (!/^\d{6}$/.test(otpInput.trim())) {
+      setErrors((prev) => ({ ...prev, otp: 'Please enter the 6-digit OTP code.' }));
+      return null;
+    }
+
+    setOtpVerifying(true);
+    try {
+      const res = await requestService.verifyPhoneOtp({
+        phone: form.phone.trim(),
+        otp: otpInput.trim(),
+      });
+      setOtpVerifiedPhone(res.phone);
+      setOtpVerificationToken(res.otpVerificationToken);
+      setErrors((prev) => {
+        const next = { ...prev };
+        delete next.otp;
+        return next;
+      });
+      toast.success('Phone number verified!');
+      return res.otpVerificationToken;
+    } catch (error) {
+      const msg = error.message || 'Invalid or expired OTP';
+      setErrors((prev) => ({ ...prev, otp: msg }));
+      toast.error(msg);
+      return null;
+    } finally {
+      setOtpVerifying(false);
+    }
+  };
+
+  const handleConfirmOrder = async () => {
+    // Re-validate steps 1-4
     for (const s of [1, 2, 3, 4]) {
       if (!validateStep(s)) {
         setStep(s);
-        toast.error('Please review the highlighted fields before submitting.');
+        toast.error('Please review the highlighted fields before confirming.');
         return;
       }
+    }
+
+    let tokenToUse = isCurrentPhoneVerified ? otpVerificationToken : null;
+
+    if (!tokenToUse) {
+      if (!otpSent) {
+        setErrors((prev) => ({
+          ...prev,
+          otp: 'Please click "Send OTP" and enter the verification code to confirm your order.',
+        }));
+        toast.error('Please verify your phone number with OTP first.');
+        return;
+      }
+      tokenToUse = await handleVerifyOtpOnly();
+      if (!tokenToUse) return;
     }
 
     setSubmitting(true);
@@ -315,9 +459,13 @@ export default function Register() {
       const fd = new FormData();
       fd.append('name', form.name.trim());
       fd.append('phone', form.phone.trim());
-      if (form.whatsappNumber.trim()) {
+      if (!sameAsPhone && form.whatsappNumber.trim()) {
         fd.append('whatsappNumber', form.whatsappNumber.trim());
       }
+      fd.append('preferredContactMethod', form.preferredContactMethod.trim() || 'Call or WhatsApp');
+      fd.append('bestTimeToContact', form.bestTimeToContact.trim() || 'Anytime');
+      fd.append('otpVerificationToken', tokenToUse);
+
       fd.append('workType', form.workType);
       if (form.customWorkType.trim()) fd.append('customWorkType', form.customWorkType.trim());
       if (form.subject.trim()) fd.append('subject', form.subject.trim());
@@ -358,9 +506,9 @@ export default function Register() {
       const responseData = await requestService.createRequest(fd);
       sessionStorage.removeItem('writeflow_pending_quote');
       setSubmittedResult(responseData);
-      toast.success('Your work request has been submitted!');
+      toast.success('Order confirmed! Your work request has been submitted.');
     } catch (error) {
-      toast.error(error.message || 'Failed to submit work request. Please try again.');
+      toast.error(error.message || 'Failed to confirm request. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -388,6 +536,11 @@ export default function Register() {
     setStep(1);
     setAttachments([]);
     setErrors({});
+    setOtpSent(false);
+    setOtpInput('');
+    setOtpVerifiedPhone('');
+    setOtpVerificationToken('');
+    setDemoOtpBanner('');
     setSubmissionKey(createSubmissionKey());
     setForm((prev) => ({
       ...prev,
@@ -421,10 +574,10 @@ export default function Register() {
 
             <div className="mt-6 text-center">
               <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#7A6A56]">
-                Submission Confirmed
+                Order Verified &amp; Confirmed
               </p>
               <h1 className="mt-2 font-serif text-3xl font-semibold text-slate-900">
-                Your request has been submitted successfully!
+                Your request has been confirmed!
               </h1>
 
               <div className="mt-6 inline-flex flex-wrap items-center justify-center gap-3 rounded-md border border-[#D8CFC0] bg-[#FAF8F5] px-5 py-3.5">
@@ -445,12 +598,13 @@ export default function Register() {
               </div>
 
               <p className="mx-auto mt-5 max-w-lg text-sm leading-relaxed text-slate-600">
-                Please keep this reference number for future communication. Our team will review
-                your requirements and contact you on{' '}
+                Our team will review your requirements and contact you on{' '}
                 <span className="font-semibold text-slate-900">
                   {savedReq?.clientInfo?.phone || form.phone}
                 </span>{' '}
-                to confirm the final pricing and completion timeline.
+                ({savedReq?.clientInfo?.preferredContactMethod || form.preferredContactMethod} ·{' '}
+                {savedReq?.clientInfo?.bestTimeToContact || form.bestTimeToContact}) to confirm the
+                final pricing and delivery timeline.
               </p>
             </div>
 
@@ -534,14 +688,14 @@ export default function Register() {
             Tell Us About Your Work
           </h1>
           <p className="mx-auto mt-3 max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base">
-            Share your requirements, provide the necessary details, and our team will contact you
-            to confirm the request and delivery timeline.
+            Select or type your details step by step, verify your phone via OTP at the end, and
+            confirm your order in seconds.
           </p>
         </div>
 
-        {/* Multi-Step Progress Indicator */}
+        {/* 4-Step Progress Indicator */}
         <nav aria-label="Form progress" className="mt-10">
-          <ol className="grid grid-cols-5 gap-2 sm:gap-3">
+          <ol className="grid grid-cols-4 gap-2 sm:gap-3">
             {STEPS.map((item) => {
               const isCompleted = step > item.id;
               const isCurrent = step === item.id;
@@ -557,7 +711,7 @@ export default function Register() {
                       isCurrent
                         ? 'border-[#1E3A5F] bg-white shadow-xs'
                         : isCompleted
-                          ? 'border-[#CFC5B4] bg-[#F3EFE8] hover:bg-white'
+                          ? 'cursor-pointer border-[#CFC5B4] bg-[#F3EFE8] hover:bg-white'
                           : 'cursor-default border-[#E6DFD3] bg-[#FAF8F5] opacity-65'
                     }`}
                   >
@@ -581,135 +735,30 @@ export default function Register() {
             })}
           </ol>
           <p className="mt-2 text-center text-xs font-medium text-slate-500 sm:hidden">
-            Step {step} of 5: {STEPS[step - 1].label}
+            Step {step} of 4: {STEPS[step - 1].label}
           </p>
         </nav>
 
-        {/* Main Form Card */}
+        {/* Main Wizard Card */}
         <div className="mt-6 rounded-md border border-[#DFD7CA] bg-white p-6 shadow-sm sm:p-10">
-          {/* STEP 1: Contact Information */}
+          {/* STEP 1: Work Type & Academic / Work Details */}
           {step === 1 && (
             <section aria-labelledby="step-1-heading" className="space-y-6">
               <div className="border-b border-[#E6DFD3] pb-4">
                 <h2 id="step-1-heading" className="font-serif text-2xl font-semibold text-slate-900">
-                  Contact Information
-                </h2>
-                <p className="mt-1 text-sm text-slate-600">
-                  We only need your name and phone number so our team can reach you directly.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                <div className="sm:col-span-2">
-                  <label htmlFor="req-name" className="block text-sm font-medium text-slate-800">
-                    Full Name <span className="text-rose-600">*</span>
-                  </label>
-                  <input
-                    id="req-name"
-                    type="text"
-                    value={form.name}
-                    onChange={(e) => updateField('name', e.target.value)}
-                    placeholder="Enter your full name"
-                    className={`mt-1.5 block w-full rounded-md border bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 ${
-                      errors.name
-                        ? 'border-rose-400 focus:ring-rose-100'
-                        : 'border-[#CFC5B4] focus:border-[#1E3A5F] focus:ring-slate-200'
-                    }`}
-                  />
-                  {errors.name && (
-                    <p className="mt-1 text-xs font-medium text-rose-600">{errors.name}</p>
-                  )}
-                </div>
-
-                <div>
-                  <label htmlFor="req-phone" className="block text-sm font-medium text-slate-800">
-                    Phone Number <span className="text-rose-600">*</span>
-                  </label>
-                  <div className="relative mt-1.5">
-                    <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-xs font-semibold text-slate-500">
-                      +91
-                    </span>
-                    <input
-                      id="req-phone"
-                      type="tel"
-                      inputMode="tel"
-                      value={form.phone}
-                      onChange={(e) => updateField('phone', e.target.value)}
-                      placeholder="9876543210"
-                      className={`block w-full rounded-md border bg-white py-2.5 pl-11 pr-3.5 text-sm text-slate-900 focus:outline-none focus:ring-2 ${
-                        errors.phone
-                          ? 'border-rose-400 focus:ring-rose-100'
-                          : 'border-[#CFC5B4] focus:border-[#1E3A5F] focus:ring-slate-200'
-                      }`}
-                    />
-                  </div>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Primary 10-digit Indian mobile number for updates.
-                  </p>
-                  {errors.phone && (
-                    <p className="mt-1 text-xs font-medium text-rose-600">{errors.phone}</p>
-                  )}
-                </div>
-
-                <div>
-                  <label htmlFor="req-whatsapp" className="block text-sm font-medium text-slate-800">
-                    WhatsApp Number <span className="text-xs font-normal text-slate-400">(Optional)</span>
-                  </label>
-                  <div className="relative mt-1.5">
-                    <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-xs font-semibold text-slate-500">
-                      +91
-                    </span>
-                    <input
-                      id="req-whatsapp"
-                      type="tel"
-                      inputMode="tel"
-                      value={form.whatsappNumber}
-                      onChange={(e) => updateField('whatsappNumber', e.target.value)}
-                      placeholder="If different from phone number"
-                      className={`block w-full rounded-md border bg-white py-2.5 pl-11 pr-3.5 text-sm text-slate-900 focus:outline-none focus:ring-2 ${
-                        errors.whatsappNumber
-                          ? 'border-rose-400 focus:ring-rose-100'
-                          : 'border-[#CFC5B4] focus:border-[#1E3A5F] focus:ring-slate-200'
-                      }`}
-                    />
-                  </div>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Leave blank if same as your phone number.
-                  </p>
-                  {errors.whatsappNumber && (
-                    <p className="mt-1 text-xs font-medium text-rose-600">{errors.whatsappNumber}</p>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex items-start gap-2.5 rounded-md border border-[#E6DFD3] bg-[#FAF8F5] p-4 text-xs text-slate-600">
-                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#1E3A5F]" />
-                <span>
-                  No email ID, username, or password is required. Your phone number is kept strictly
-                  private and used only by our team to coordinate your work request.
-                </span>
-              </div>
-            </section>
-          )}
-
-          {/* STEP 2: Type of Work & Academic / Work Details */}
-          {step === 2 && (
-            <section aria-labelledby="step-2-heading" className="space-y-8">
-              <div className="border-b border-[#E6DFD3] pb-4">
-                <h2 id="step-2-heading" className="font-serif text-2xl font-semibold text-slate-900">
                   Type of Work &amp; Details
                 </h2>
                 <p className="mt-1 text-sm text-slate-600">
-                  Choose what you need help with so we only ask for the details that apply.
+                  Tap a quick option or type &amp; select from our smart dropdowns below.
                 </p>
               </div>
 
-              {/* Work Type Cards */}
+              {/* Quick Chips + Searchable Type Combobox */}
               <div className="space-y-3">
                 <label className="block text-sm font-semibold text-slate-800">
                   Select Type of Work <span className="text-rose-600">*</span>
                 </label>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="flex flex-wrap gap-2">
                   {WORK_TYPES.map((type) => {
                     const active = form.workType === type;
                     return (
@@ -717,26 +766,33 @@ export default function Register() {
                         key={type}
                         type="button"
                         onClick={() => updateField('workType', type)}
-                        className={`flex flex-col items-start rounded-md border p-3.5 text-left transition-all ${
+                        className={`cursor-pointer rounded-md border px-3 py-1.5 text-xs font-semibold transition-all ${
                           active
-                            ? 'border-[#1E3A5F] bg-[#F3EFE8] ring-1 ring-[#1E3A5F]'
-                            : 'border-[#DFD7CA] bg-white hover:border-slate-400 hover:bg-[#FAF8F5]'
+                            ? 'border-[#1E3A5F] bg-[#132238] text-white shadow-2xs'
+                            : 'border-[#DFD7CA] bg-[#FAF8F5] text-slate-700 hover:border-slate-400 hover:bg-white'
                         }`}
                       >
-                        <div className="flex w-full items-center justify-between gap-2">
-                          <span className="text-sm font-semibold text-slate-900">{type}</span>
-                          {active && <Check className="h-4 w-4 text-[#1E3A5F]" />}
-                        </div>
-                        <span className="mt-1 text-[11px] leading-snug text-slate-500">
-                          {WORK_TYPE_DESCRIPTIONS[type]}
-                        </span>
+                        {type}
                       </button>
                     );
                   })}
                 </div>
-                {errors.workType && (
-                  <p className="text-xs font-medium text-rose-600">{errors.workType}</p>
-                )}
+
+                <SearchableCombobox
+                  id="req-work-type"
+                  label="Or Filter Work Category"
+                  value={form.workType}
+                  onChange={(val) => {
+                    if (WORK_TYPES.includes(val)) {
+                      updateField('workType', val);
+                    }
+                  }}
+                  options={WORK_TYPE_DROPDOWN_OPTIONS}
+                  allowCustom={false}
+                  placeholder="Type to search category..."
+                  error={errors.workType}
+                  hint={WORK_TYPE_DESCRIPTIONS[form.workType]}
+                />
               </div>
 
               {form.workType === 'Other' && (
@@ -757,16 +813,19 @@ export default function Register() {
                     }`}
                   />
                   {errors.customWorkType && (
-                    <p className="mt-1 text-xs font-medium text-rose-600">{errors.customWorkType}</p>
+                    <p className="mt-1 text-xs font-medium text-rose-600">
+                      {errors.customWorkType}
+                    </p>
                   )}
                 </div>
               )}
 
-              {/* Relevant Academic / Work Details */}
+              {/* Topic & Type-and-Select Comboboxes */}
               <div className="grid grid-cols-1 gap-5 border-t border-[#E6DFD3] pt-6 sm:grid-cols-2">
                 <div className="sm:col-span-2">
                   <label htmlFor="req-topic" className="block text-sm font-medium text-slate-800">
-                    {fieldConfig.topicLabel}
+                    {fieldConfig.topicLabel}{' '}
+                    <span className="text-xs font-normal text-slate-400">(Optional)</span>
                   </label>
                   <input
                     id="req-topic"
@@ -779,83 +838,63 @@ export default function Register() {
                 </div>
 
                 {fieldConfig.showSubject && (
-                  <div>
-                    <label htmlFor="req-subject" className="block text-sm font-medium text-slate-800">
-                      Subject Name
-                    </label>
-                    <input
-                      id="req-subject"
-                      type="text"
-                      value={form.subject}
-                      onChange={(e) => updateField('subject', e.target.value)}
-                      placeholder="e.g., Computer Networks, Economics"
-                      className="mt-1.5 block w-full rounded-md border border-[#CFC5B4] bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#1E3A5F] focus:outline-none"
-                    />
-                  </div>
+                  <SearchableCombobox
+                    id="req-subject"
+                    label="Subject Name"
+                    optionalHint="Type or Select"
+                    value={form.subject}
+                    onChange={(val) => updateField('subject', val)}
+                    options={SUBJECT_OPTIONS}
+                    placeholder="Type subject or choose..."
+                  />
                 )}
 
                 {fieldConfig.showCourse && (
-                  <div>
-                    <label htmlFor="req-course" className="block text-sm font-medium text-slate-800">
-                      Course / Class
-                    </label>
-                    <input
-                      id="req-course"
-                      type="text"
-                      value={form.course}
-                      onChange={(e) => updateField('course', e.target.value)}
-                      placeholder="e.g., B.Tech CSE, MBA, Class 12"
-                      className="mt-1.5 block w-full rounded-md border border-[#CFC5B4] bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#1E3A5F] focus:outline-none"
-                    />
-                  </div>
+                  <SearchableCombobox
+                    id="req-course"
+                    label="Course / Class"
+                    optionalHint="Type or Select"
+                    value={form.course}
+                    onChange={(val) => updateField('course', val)}
+                    options={COURSE_OPTIONS}
+                    placeholder="e.g., B.Tech CSE, MBA, Class 12..."
+                  />
                 )}
 
                 {fieldConfig.showInstitution && (
-                  <div>
-                    <label htmlFor="req-institution" className="block text-sm font-medium text-slate-800">
-                      College / University / School Name
-                    </label>
-                    <input
-                      id="req-institution"
-                      type="text"
-                      value={form.institution}
-                      onChange={(e) => updateField('institution', e.target.value)}
-                      placeholder="Enter your institution name"
-                      className="mt-1.5 block w-full rounded-md border border-[#CFC5B4] bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#1E3A5F] focus:outline-none"
-                    />
-                  </div>
+                  <SearchableCombobox
+                    id="req-institution"
+                    label="College / University / School"
+                    optionalHint="Type or Select"
+                    value={form.institution}
+                    onChange={(val) => updateField('institution', val)}
+                    options={INSTITUTION_OPTIONS}
+                    placeholder="Type institution or pick preset..."
+                  />
                 )}
 
                 {fieldConfig.showSemester && (
-                  <div>
-                    <label htmlFor="req-semester" className="block text-sm font-medium text-slate-800">
-                      Semester / Year <span className="text-xs font-normal text-slate-400">(Optional)</span>
-                    </label>
-                    <input
-                      id="req-semester"
-                      type="text"
-                      value={form.semester}
-                      onChange={(e) => updateField('semester', e.target.value)}
-                      placeholder="e.g., Semester 4 / 2nd Year"
-                      className="mt-1.5 block w-full rounded-md border border-[#CFC5B4] bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#1E3A5F] focus:outline-none"
-                    />
-                  </div>
+                  <SearchableCombobox
+                    id="req-semester"
+                    label="Semester / Year"
+                    optionalHint="Type or Select"
+                    value={form.semester}
+                    onChange={(val) => updateField('semester', val)}
+                    options={SEMESTER_OPTIONS}
+                    placeholder="e.g., Semester 4 / 2nd Year..."
+                  />
                 )}
 
                 {fieldConfig.showNotebookType && (
-                  <div>
-                    <label htmlFor="req-notebook-type" className="block text-sm font-medium text-slate-800">
-                      Notebook Type <span className="text-xs font-normal text-slate-400">(Optional)</span>
-                    </label>
-                    <input
-                      id="req-notebook-type"
-                      type="text"
-                      value={form.notebookType}
-                      onChange={(e) => updateField('notebookType', e.target.value)}
-                      placeholder="e.g., Ruled, Unruled, Interleaf"
-                      className="mt-1.5 block w-full rounded-md border border-[#CFC5B4] bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#1E3A5F] focus:outline-none"
-                    />
-                  </div>
+                  <SearchableCombobox
+                    id="req-notebook-type"
+                    label="Notebook Type"
+                    optionalHint="Type or Select"
+                    value={form.notebookType}
+                    onChange={(val) => updateField('notebookType', val)}
+                    options={NOTEBOOK_TYPE_OPTIONS}
+                    placeholder="Ruled, Unruled, Interleaf..."
+                  />
                 )}
 
                 <div>
@@ -869,15 +908,28 @@ export default function Register() {
                     max={2000}
                     value={form.numberOfPages}
                     onChange={(e) => updateField('numberOfPages', e.target.value)}
-                    className={`mt-1.5 block w-full rounded-md border bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 ${
+                    className={`mt-1.5 block w-full rounded-md border bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 ${
                       errors.numberOfPages
                         ? 'border-rose-400 focus:ring-rose-100'
                         : 'border-[#CFC5B4] focus:border-[#1E3A5F] focus:ring-slate-200'
                     }`}
                   />
-                  <p className="mt-1 text-xs text-slate-500">
-                    Approximately {WORDS_PER_PAGE} words per page.
-                  </p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {PAGE_PRESETS.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => updateField('numberOfPages', preset)}
+                        className={`cursor-pointer rounded border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                          Number(form.numberOfPages) === preset
+                            ? 'border-[#1E3A5F] bg-[#1E3A5F] text-white'
+                            : 'border-[#DFD7CA] bg-[#FAF8F5] text-slate-600 hover:border-slate-400'
+                        }`}
+                      >
+                        {preset} pages
+                      </button>
+                    ))}
+                  </div>
                   {errors.numberOfPages && (
                     <p className="mt-1 text-xs font-medium text-rose-600">{errors.numberOfPages}</p>
                   )}
@@ -885,8 +937,12 @@ export default function Register() {
 
                 {fieldConfig.showNumberOfSubjects && (
                   <div>
-                    <label htmlFor="req-subjects-count" className="block text-sm font-medium text-slate-800">
-                      Number of Subjects <span className="text-xs font-normal text-slate-400">(Optional)</span>
+                    <label
+                      htmlFor="req-subjects-count"
+                      className="block text-sm font-medium text-slate-800"
+                    >
+                      Number of Subjects{' '}
+                      <span className="text-xs font-normal text-slate-400">(Optional)</span>
                     </label>
                     <input
                       id="req-subjects-count"
@@ -908,7 +964,10 @@ export default function Register() {
 
                 {fieldConfig.showExperiments && (
                   <div>
-                    <label htmlFor="req-experiments" className="block text-sm font-medium text-slate-800">
+                    <label
+                      htmlFor="req-experiments"
+                      className="block text-sm font-medium text-slate-800"
+                    >
                       Number of Experiments
                     </label>
                     <input
@@ -932,59 +991,38 @@ export default function Register() {
             </section>
           )}
 
-          {/* STEP 3: Work Requirements & Reference Documents */}
-          {step === 3 && (
-            <section aria-labelledby="step-3-heading" className="space-y-6">
+          {/* STEP 2: Requirements & Reference Documents */}
+          {step === 2 && (
+            <section aria-labelledby="step-2-heading" className="space-y-6">
               <div className="border-b border-[#E6DFD3] pb-4">
-                <h2 id="step-3-heading" className="font-serif text-2xl font-semibold text-slate-900">
+                <h2 id="step-2-heading" className="font-serif text-2xl font-semibold text-slate-900">
                   Work Requirements &amp; Reference Documents
                 </h2>
                 <p className="mt-1 text-sm text-slate-600">
-                  Explain your expectations and attach question sheets, syllabus, or reference files.
+                  Pick formatting &amp; language options, use quick instructions, and attach files.
                 </p>
-              </div>
-
-              <div>
-                <label htmlFor="req-description" className="block text-sm font-medium text-slate-800">
-                  Detailed Description <span className="text-rose-600">*</span>
-                </label>
-                <textarea
-                  id="req-description"
-                  rows={5}
-                  value={form.description}
-                  onChange={(e) => updateField('description', e.target.value)}
-                  placeholder="Describe your work requirements, topics, instructions, and any specific formatting guidelines..."
-                  className={`mt-1.5 block w-full rounded-md border bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
-                    errors.description
-                      ? 'border-rose-400 focus:ring-rose-100'
-                      : 'border-[#CFC5B4] focus:border-[#1E3A5F] focus:ring-slate-200'
-                  }`}
-                />
-                {errors.description && (
-                  <p className="mt-1 text-xs font-medium text-rose-600">{errors.description}</p>
-                )}
               </div>
 
               <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
                 <div>
-                  <label htmlFor="req-pages-step3" className="block text-sm font-medium text-slate-800">
+                  <label htmlFor="req-pages-step2" className="block text-sm font-medium text-slate-800">
                     Number of Pages <span className="text-rose-600">*</span>
                   </label>
                   <input
-                    id="req-pages-step3"
+                    id="req-pages-step2"
                     type="number"
                     min={1}
                     max={2000}
                     value={form.numberOfPages}
                     onChange={(e) => updateField('numberOfPages', e.target.value)}
-                    className="mt-1.5 block w-full rounded-md border border-[#CFC5B4] bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#1E3A5F] focus:outline-none"
+                    className="mt-1.5 block w-full rounded-md border border-[#CFC5B4] bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-[#1E3A5F] focus:outline-none"
                   />
                 </div>
 
                 {fieldConfig.showFormat && (
                   <div>
                     <label htmlFor="req-format" className="block text-sm font-medium text-slate-800">
-                      Handwritten or Typed Work
+                      Handwritten or Typed
                     </label>
                     <select
                       id="req-format"
@@ -999,39 +1037,54 @@ export default function Register() {
                   </div>
                 )}
 
-                <div>
-                  <label htmlFor="req-language" className="block text-sm font-medium text-slate-800">
-                    Language Preference
+                <SearchableCombobox
+                  id="req-language"
+                  label="Language Preference"
+                  value={form.language}
+                  onChange={(val) => updateField('language', val)}
+                  options={LANGUAGE_OPTIONS}
+                  placeholder="English, Hindi, or type..."
+                />
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label htmlFor="req-description" className="block text-sm font-medium text-slate-800">
+                    Detailed Description <span className="text-rose-600">*</span>
                   </label>
-                  <select
-                    id="req-language"
-                    value={form.language}
-                    onChange={(e) => updateField('language', e.target.value)}
-                    className="mt-1.5 block w-full rounded-md border border-[#CFC5B4] bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#1E3A5F] focus:outline-none"
-                  >
-                    <option value="English">English</option>
-                    <option value="Hindi">Hindi</option>
-                    <option value="Bilingual (English / Hindi)">Bilingual (English / Hindi)</option>
-                    <option value="Other">Other (mention in instructions)</option>
-                  </select>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#7A6A56]">
+                    <Sparkles className="h-3 w-3" />
+                    Tap to insert quick instructions:
+                  </span>
                 </div>
 
-                {fieldConfig.showExperiments && (
-                  <div>
-                    <label htmlFor="req-exp-step3" className="block text-sm font-medium text-slate-800">
-                      Number of Experiments
-                    </label>
-                    <input
-                      id="req-exp-step3"
-                      type="number"
-                      min={1}
-                      max={200}
-                      value={form.numberOfExperiments}
-                      onChange={(e) => updateField('numberOfExperiments', e.target.value)}
-                      placeholder="e.g., 10"
-                      className="mt-1.5 block w-full rounded-md border border-[#CFC5B4] bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#1E3A5F] focus:outline-none"
-                    />
-                  </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {DESCRIPTION_TEMPLATES.map((tpl) => (
+                    <button
+                      key={tpl.label}
+                      type="button"
+                      onClick={() => appendDescriptionTemplate(tpl.text)}
+                      className="cursor-pointer rounded-full border border-[#DFD7CA] bg-[#FAF8F5] px-2.5 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:border-[#1E3A5F] hover:bg-[#F3EFE8] hover:text-[#1E3A5F]"
+                    >
+                      + {tpl.label}
+                    </button>
+                  ))}
+                </div>
+
+                <textarea
+                  id="req-description"
+                  rows={4}
+                  value={form.description}
+                  onChange={(e) => updateField('description', e.target.value)}
+                  placeholder="Describe topics, guidelines, chapters, or tap a quick suggestion chip above..."
+                  className={`mt-1 block w-full rounded-md border bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
+                    errors.description
+                      ? 'border-rose-400 focus:ring-rose-100'
+                      : 'border-[#CFC5B4] focus:border-[#1E3A5F] focus:ring-slate-200'
+                  }`}
+                />
+                {errors.description && (
+                  <p className="mt-1 text-xs font-medium text-rose-600">{errors.description}</p>
                 )}
               </div>
 
@@ -1041,7 +1094,7 @@ export default function Register() {
                 </label>
                 <textarea
                   id="req-instructions"
-                  rows={3}
+                  rows={2}
                   value={form.additionalInstructions}
                   onChange={(e) => updateField('additionalInstructions', e.target.value)}
                   placeholder="Font style, citation format, diagrams needed, or teacher guidelines..."
@@ -1049,7 +1102,6 @@ export default function Register() {
                 />
               </div>
 
-              {/* File Upload */}
               <div className="space-y-3 border-t border-[#E6DFD3] pt-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="text-sm font-semibold text-slate-800">
@@ -1060,8 +1112,8 @@ export default function Register() {
                   </span>
                 </div>
 
-                <label className="flex cursor-pointer flex-col items-center justify-center rounded-md border border-dashed border-[#C7B8A1] bg-[#FAF8F5] px-6 py-7 text-center transition-colors hover:border-[#1E3A5F] hover:bg-[#F3EFE8]">
-                  <UploadCloud className="h-7 w-7 text-[#1E3A5F]" />
+                <label className="flex cursor-pointer flex-col items-center justify-center rounded-md border border-dashed border-[#C7B8A1] bg-[#FAF8F5] px-6 py-6 text-center transition-colors hover:border-[#1E3A5F] hover:bg-[#F3EFE8]">
+                  <UploadCloud className="h-6 w-6 text-[#1E3A5F]" />
                   <p className="mt-2 text-sm font-medium text-slate-800">
                     Click to upload assignment questions, syllabus, lab sheets, or images
                   </p>
@@ -1095,7 +1147,6 @@ export default function Register() {
                           type="button"
                           onClick={() => removeAttachment(idx)}
                           className="inline-flex items-center gap-1 rounded-sm px-2 py-1 text-rose-600 hover:bg-rose-50"
-                          aria-label={`Remove ${file.name}`}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                           Remove
@@ -1108,19 +1159,18 @@ export default function Register() {
             </section>
           )}
 
-          {/* STEP 4: Deadline & Pricing Preference */}
-          {step === 4 && (
-            <section aria-labelledby="step-4-heading" className="space-y-8">
+          {/* STEP 3: Deadline & Pricing Preference */}
+          {step === 3 && (
+            <section aria-labelledby="step-3-heading" className="space-y-7">
               <div className="border-b border-[#E6DFD3] pb-4">
-                <h2 id="step-4-heading" className="font-serif text-2xl font-semibold text-slate-900">
-                  When Do You Need This Work?
+                <h2 id="step-3-heading" className="font-serif text-2xl font-semibold text-slate-900">
+                  Preferred Completion Date &amp; Plan
                 </h2>
                 <p className="mt-1 text-sm text-slate-600">
-                  Choose your preferred completion date and estimated pricing plan.
+                  Choose when you need delivery and select your preferred per-page plan.
                 </p>
               </div>
 
-              {/* Preferred Date */}
               <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                 <div>
                   <label htmlFor="req-date" className="block text-sm font-medium text-slate-800">
@@ -1141,12 +1191,26 @@ export default function Register() {
                       }`}
                     />
                   </div>
-                  {form.preferredCompletionDate && (
-                    <p className="mt-1.5 text-xs font-medium text-[#1E3A5F]">
-                      Selected: {formatDate(form.preferredCompletionDate)} (subject to admin
-                      confirmation)
-                    </p>
-                  )}
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {DEADLINE_QUICK_DAYS.map((opt) => {
+                      const iso = getDateIsoOffset(opt.days);
+                      const active = form.preferredCompletionDate === iso;
+                      return (
+                        <button
+                          key={opt.label}
+                          type="button"
+                          onClick={() => updateField('preferredCompletionDate', iso)}
+                          className={`cursor-pointer rounded border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                            active
+                              ? 'border-[#1E3A5F] bg-[#1E3A5F] text-white'
+                              : 'border-[#DFD7CA] bg-[#FAF8F5] text-slate-600 hover:border-slate-400'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                   {errors.preferredCompletionDate && (
                     <p className="mt-1 text-xs font-medium text-rose-600">
                       {errors.preferredCompletionDate}
@@ -1154,23 +1218,17 @@ export default function Register() {
                   )}
                 </div>
 
-                <div>
-                  <label htmlFor="req-deadline-note" className="block text-sm font-medium text-slate-800">
-                    Additional Deadline Information{' '}
-                    <span className="text-xs font-normal text-slate-400">(Optional)</span>
-                  </label>
-                  <input
-                    id="req-deadline-note"
-                    type="text"
-                    value={form.deadlineNotes}
-                    onChange={(e) => updateField('deadlineNotes', e.target.value)}
-                    placeholder="e.g., Need morning submission before 11 AM"
-                    className="mt-1.5 block w-full rounded-md border border-[#CFC5B4] bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#1E3A5F] focus:outline-none"
-                  />
-                </div>
+                <SearchableCombobox
+                  id="req-deadline-note"
+                  label="Additional Deadline Information"
+                  optionalHint="Type or Select"
+                  value={form.deadlineNotes}
+                  onChange={(val) => updateField('deadlineNotes', val)}
+                  options={DEADLINE_NOTE_PRESETS}
+                  placeholder="e.g., Need morning before 11 AM..."
+                />
               </div>
 
-              {/* Pricing Preference */}
               <div className="space-y-3 border-t border-[#E6DFD3] pt-6">
                 <label className="block text-sm font-semibold text-slate-800">
                   Pricing Preference
@@ -1183,7 +1241,7 @@ export default function Register() {
                         key={option.id}
                         type="button"
                         onClick={() => updateField('pricingPlan', option.id)}
-                        className={`flex flex-col items-start rounded-md border p-4 text-left transition-all ${
+                        className={`flex cursor-pointer flex-col items-start rounded-md border p-4 text-left transition-all ${
                           active
                             ? 'border-[#1E3A5F] bg-[#F3EFE8] ring-1 ring-[#1E3A5F]'
                             : 'border-[#DFD7CA] bg-white hover:border-slate-400'
@@ -1206,7 +1264,6 @@ export default function Register() {
                 </div>
               </div>
 
-              {/* Live Estimated Price Banner */}
               <div className="flex flex-col justify-between gap-4 rounded-md border border-[#1E293B] bg-[#132238] p-6 text-white sm:flex-row sm:items-center">
                 <div className="flex items-start gap-3">
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-white/10 text-[#E8DFD1]">
@@ -1228,183 +1285,336 @@ export default function Register() {
                     {form.pricingPlan === 'Not Sure' ? 'Admin Review' : formatINR(quote.total)}
                   </p>
                   <p className="text-[11px] text-slate-300">
-                    Final price confirmed by admin · No payment collected now
+                    Final price confirmed after phone verification · No payment now
                   </p>
                 </div>
               </div>
             </section>
           )}
 
-          {/* STEP 5: Review & Submit */}
-          {step === 5 && (
-            <section aria-labelledby="step-5-heading" className="space-y-6">
+          {/* STEP 4: Review Order, Enter Phone, Verify OTP & Confirm Order */}
+          {step === 4 && (
+            <section aria-labelledby="step-4-heading" className="space-y-6">
               <div className="border-b border-[#E6DFD3] pb-4">
-                <h2 id="step-5-heading" className="font-serif text-2xl font-semibold text-slate-900">
-                  Review Your Request
+                <h2 id="step-4-heading" className="font-serif text-2xl font-semibold text-slate-900">
+                  Review, Verify Phone &amp; Confirm Order
                 </h2>
                 <p className="mt-1 text-sm text-slate-600">
-                  Double-check your details before submitting. You can jump back to any step to
-                  make edits.
+                  Enter your contact number, verify via quick 6-digit OTP, and confirm your request.
                 </p>
               </div>
 
-              <div className="space-y-4">
-                {/* Summary Block 1 */}
-                <div className="rounded-md border border-[#E6DFD3] bg-[#FAF8F5] p-5">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-[#7A6A56]">
-                      1. Contact Information
-                    </h3>
+              {/* Compact Order Summary Strip */}
+              <div className="rounded-md border border-[#E6DFD3] bg-[#FAF8F5] p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6DFD3] pb-3">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#7A6A56]">
+                    Order Summary
+                  </h3>
+                  <div className="flex items-center gap-3 text-xs">
                     <button
                       type="button"
                       onClick={() => setStep(1)}
-                      className="text-xs font-semibold text-[#1E3A5F] hover:underline"
+                      className="font-semibold text-[#1E3A5F] hover:underline"
                     >
-                      Edit
+                      Edit Work
                     </button>
-                  </div>
-                  <div className="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
-                    <div>
-                      <span className="text-xs text-slate-500">Full Name</span>
-                      <p className="font-medium text-slate-900">{form.name}</p>
-                    </div>
-                    <div>
-                      <span className="text-xs text-slate-500">Phone Number</span>
-                      <p className="font-medium text-slate-900">{form.phone}</p>
-                    </div>
-                    <div>
-                      <span className="text-xs text-slate-500">WhatsApp Number</span>
-                      <p className="font-medium text-slate-900">
-                        {form.whatsappNumber.trim() || 'Same as phone'}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Summary Block 2 */}
-                <div className="rounded-md border border-[#E6DFD3] bg-[#FAF8F5] p-5">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-[#7A6A56]">
-                      2. Work Details
-                    </h3>
                     <button
                       type="button"
                       onClick={() => setStep(2)}
-                      className="text-xs font-semibold text-[#1E3A5F] hover:underline"
+                      className="font-semibold text-[#1E3A5F] hover:underline"
                     >
-                      Edit
+                      Edit Brief
                     </button>
-                  </div>
-                  <div className="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
-                    <div>
-                      <span className="text-xs text-slate-500">Type of Work</span>
-                      <p className="font-medium text-slate-900">
-                        {form.workType === 'Other' && form.customWorkType
-                          ? `Other (${form.customWorkType})`
-                          : form.workType}
-                      </p>
-                    </div>
-                    {form.topic && (
-                      <div>
-                        <span className="text-xs text-slate-500">{fieldConfig.topicLabel}</span>
-                        <p className="font-medium text-slate-900">{form.topic}</p>
-                      </div>
-                    )}
-                    {form.subject && (
-                      <div>
-                        <span className="text-xs text-slate-500">Subject</span>
-                        <p className="font-medium text-slate-900">{form.subject}</p>
-                      </div>
-                    )}
-                    {form.course && (
-                      <div>
-                        <span className="text-xs text-slate-500">Course / Class</span>
-                        <p className="font-medium text-slate-900">{form.course}</p>
-                      </div>
-                    )}
-                    {form.institution && (
-                      <div>
-                        <span className="text-xs text-slate-500">Institution</span>
-                        <p className="font-medium text-slate-900">{form.institution}</p>
-                      </div>
-                    )}
-                    <div>
-                      <span className="text-xs text-slate-500">Pages</span>
-                      <p className="font-medium text-slate-900">
-                        {form.numberOfPages} pages (~{quote.wordCount.toLocaleString()} words)
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Summary Block 3 */}
-                <div className="rounded-md border border-[#E6DFD3] bg-[#FAF8F5] p-5">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-[#7A6A56]">
-                      3. Requirements &amp; Attachments
-                    </h3>
                     <button
                       type="button"
                       onClick={() => setStep(3)}
-                      className="text-xs font-semibold text-[#1E3A5F] hover:underline"
+                      className="font-semibold text-[#1E3A5F] hover:underline"
                     >
-                      Edit
+                      Edit Deadline / Plan
                     </button>
-                  </div>
-                  <p className="mt-2.5 whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
-                    {form.description}
-                  </p>
-                  <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-600">
-                    {fieldConfig.showFormat && (
-                      <span>
-                        Format: <strong className="text-slate-800">{form.workFormat}</strong>
-                      </span>
-                    )}
-                    <span>
-                      Language: <strong className="text-slate-800">{form.language}</strong>
-                    </span>
-                    <span>
-                      Attachments:{' '}
-                      <strong className="text-slate-800">
-                        {attachments.length > 0
-                          ? attachments.map((f) => f.name).join(', ')
-                          : 'None'}
-                      </strong>
-                    </span>
                   </div>
                 </div>
 
-                {/* Summary Block 4 */}
-                <div className="rounded-md border border-[#E6DFD3] bg-[#FAF8F5] p-5">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-[#7A6A56]">
-                      4. Deadline &amp; Estimated Pricing
-                    </h3>
-                    <button
-                      type="button"
-                      onClick={() => setStep(4)}
-                      className="text-xs font-semibold text-[#1E3A5F] hover:underline"
-                    >
-                      Edit
-                    </button>
+                <div className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+                  <div>
+                    <span className="text-slate-500">Work Type</span>
+                    <p className="mt-0.5 font-semibold text-slate-900">
+                      {form.workType === 'Other' && form.customWorkType
+                        ? form.customWorkType
+                        : form.workType}
+                    </p>
                   </div>
-                  <div className="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
-                    <div>
-                      <span className="text-xs text-slate-500">Preferred Completion Date</span>
-                      <p className="font-medium text-slate-900">
-                        {formatDate(form.preferredCompletionDate)}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-xs text-slate-500">Estimated Total</span>
-                      <p className="font-semibold text-[#1E3A5F]">
-                        {form.pricingPlan === 'Not Sure'
-                          ? 'Not Sure – Admin will suggest'
-                          : `${form.pricingPlan} (${formatINR(quote.total)})`}
-                      </p>
-                    </div>
+                  <div>
+                    <span className="text-slate-500">Pages / Format</span>
+                    <p className="mt-0.5 font-semibold text-slate-900">
+                      {form.numberOfPages}p · {fieldConfig.showFormat ? form.workFormat : form.language}
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Target Date</span>
+                    <p className="mt-0.5 font-semibold text-slate-900">
+                      {formatDate(form.preferredCompletionDate)}
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Estimated Total</span>
+                    <p className="mt-0.5 font-bold text-[#1E3A5F]">
+                      {form.pricingPlan === 'Not Sure'
+                        ? 'Admin Suggest'
+                        : `${form.pricingPlan} · ${formatINR(quote.total)}`}
+                    </p>
                   </div>
                 </div>
+              </div>
+
+              {/* Name & Phone Inputs */}
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="req-name" className="block text-sm font-medium text-slate-800">
+                    Full Name <span className="text-rose-600">*</span>
+                  </label>
+                  <input
+                    id="req-name"
+                    type="text"
+                    autoComplete="name"
+                    value={form.name}
+                    onChange={(e) => updateField('name', e.target.value)}
+                    placeholder="Enter your full name"
+                    className={`mt-1.5 block w-full rounded-md border bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 ${
+                      errors.name
+                        ? 'border-rose-400 focus:ring-rose-100'
+                        : 'border-[#CFC5B4] focus:border-[#1E3A5F] focus:ring-slate-200'
+                    }`}
+                  />
+                  {errors.name && (
+                    <p className="mt-1 text-xs font-medium text-rose-600">{errors.name}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="req-phone" className="block text-sm font-medium text-slate-800">
+                    Phone Number for OTP &amp; Updates <span className="text-rose-600">*</span>
+                  </label>
+                  <div className="mt-1.5 flex gap-2">
+                    <div className="relative flex-1">
+                      <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-xs font-semibold text-slate-500">
+                        +91
+                      </span>
+                      <input
+                        id="req-phone"
+                        type="tel"
+                        inputMode="tel"
+                        autoComplete="tel"
+                        value={form.phone}
+                        onChange={(e) => updateField('phone', e.target.value)}
+                        placeholder="9876543210"
+                        className={`block w-full rounded-md border bg-white py-2.5 pl-11 pr-3.5 text-sm text-slate-900 focus:outline-none focus:ring-2 ${
+                          errors.phone
+                            ? 'border-rose-400 focus:ring-rose-100'
+                            : 'border-[#CFC5B4] focus:border-[#1E3A5F] focus:ring-slate-200'
+                        }`}
+                      />
+                    </div>
+
+                    {!isCurrentPhoneVerified && (
+                      <button
+                        type="button"
+                        onClick={handleSendOtp}
+                        disabled={otpSending || resendCooldown > 0 || !normalizedPhone}
+                        className="shrink-0 cursor-pointer rounded-md bg-[#1E3A5F] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#132238] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {otpSending ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : resendCooldown > 0 ? (
+                          `Resend (${resendCooldown}s)`
+                        ) : otpSent ? (
+                          'Resend OTP'
+                        ) : (
+                          'Send OTP'
+                        )}
+                      </button>
+                    )}
+                  </div>
+                  {errors.phone && (
+                    <p className="mt-1 text-xs font-medium text-rose-600">{errors.phone}</p>
+                  )}
+                </div>
+              </div>
+
+              {/* Phone OTP Verification Panel */}
+              <div
+                className={`rounded-md border p-5 transition-colors ${
+                  isCurrentPhoneVerified
+                    ? 'border-emerald-300 bg-emerald-50/70'
+                    : 'border-[#D8CFC0] bg-[#F3EFE8]/70'
+                }`}
+              >
+                {isCurrentPhoneVerified ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 text-emerald-900">
+                      <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
+                      <div>
+                        <p className="text-sm font-semibold">
+                          Phone Verified ({otpVerifiedPhone})
+                        </p>
+                        <p className="text-xs text-emerald-700">
+                          Click &ldquo;Confirm Order&rdquo; below to submit your work request.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-2">
+                      <KeyRound className="h-4 w-4 text-[#1E3A5F]" />
+                      <h3 className="text-sm font-semibold text-slate-900">
+                        Phone Number OTP Verification
+                      </h3>
+                    </div>
+
+                    {!otpSent ? (
+                      <p className="text-xs text-slate-600">
+                        Enter your 10-digit mobile number above and click{' '}
+                        <strong className="text-slate-900">Send OTP</strong> to verify your phone
+                        before confirming your order.
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        {demoOtpBanner && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs text-amber-950">
+                            <span>
+                              <strong>Demo Verification Code:</strong>{' '}
+                              <span className="font-mono text-sm font-bold tracking-wider">
+                                {demoOtpBanner}
+                              </span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setOtpInput(demoOtpBanner)}
+                              className="cursor-pointer rounded border border-amber-400 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+                            >
+                              Auto-fill Code
+                            </button>
+                          </div>
+                        )}
+
+                        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                          <input
+                            id="req-otp-code"
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={6}
+                            value={otpInput}
+                            onChange={(e) => {
+                              const digits = e.target.value.replace(/\D/g, '').slice(0, 6);
+                              setOtpInput(digits);
+                              if (errors.otp) {
+                                setErrors((prev) => {
+                                  const next = { ...prev };
+                                  delete next.otp;
+                                  return next;
+                                });
+                              }
+                            }}
+                            placeholder="Enter 6-digit OTP"
+                            className="w-full rounded-md border border-[#CFC5B4] bg-white px-4 py-2.5 font-mono text-base font-bold tracking-[0.25em] text-slate-900 placeholder:font-sans placeholder:text-xs placeholder:font-normal placeholder:tracking-normal focus:border-[#1E3A5F] focus:outline-none sm:w-52"
+                          />
+                          <button
+                            type="button"
+                            onClick={handleVerifyOtpOnly}
+                            disabled={otpVerifying || otpInput.trim().length !== 6}
+                            className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md border border-[#1E3A5F] bg-white px-4 py-2.5 text-xs font-semibold text-[#1E3A5F] hover:bg-[#FAF8F5] disabled:opacity-50"
+                          >
+                            {otpVerifying && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                            Verify OTP
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {errors.otp && (
+                      <p className="text-xs font-medium text-rose-600">{errors.otp}</p>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Communication Options */}
+              <div className="space-y-4 rounded-md border border-[#E6DFD3] bg-[#FAF8F5] p-4">
+                <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-800 sm:text-sm">
+                  <input
+                    type="checkbox"
+                    checked={sameAsPhone}
+                    onChange={(e) => {
+                      setSameAsPhone(e.target.checked);
+                      if (e.target.checked) updateField('whatsappNumber', '');
+                    }}
+                    className="h-4 w-4 rounded border-[#CFC5B4] text-[#1E3A5F]"
+                  />
+                  My WhatsApp number is the same as my phone number
+                </label>
+
+                {!sameAsPhone && (
+                  <div>
+                    <label
+                      htmlFor="req-whatsapp"
+                      className="block text-xs font-medium text-slate-700"
+                    >
+                      Separate WhatsApp Number
+                    </label>
+                    <div className="relative mt-1">
+                      <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-xs font-semibold text-slate-500">
+                        +91
+                      </span>
+                      <input
+                        id="req-whatsapp"
+                        type="tel"
+                        inputMode="tel"
+                        value={form.whatsappNumber}
+                        onChange={(e) => updateField('whatsappNumber', e.target.value)}
+                        placeholder="Alternate 10-digit WhatsApp number"
+                        className={`block w-full rounded-md border bg-white py-2 pl-11 pr-3.5 text-sm text-slate-900 focus:outline-none focus:ring-2 ${
+                          errors.whatsappNumber
+                            ? 'border-rose-400 focus:ring-rose-100'
+                            : 'border-[#CFC5B4] focus:border-[#1E3A5F] focus:ring-slate-200'
+                        }`}
+                      />
+                    </div>
+                    {errors.whatsappNumber && (
+                      <p className="mt-1 text-xs font-medium text-rose-600">
+                        {errors.whatsappNumber}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <SearchableCombobox
+                    id="req-contact-method"
+                    label="Preferred Contact Mode"
+                    value={form.preferredContactMethod}
+                    onChange={(val) => updateField('preferredContactMethod', val)}
+                    options={CONTACT_METHOD_OPTIONS}
+                    placeholder="Select or type contact preference..."
+                  />
+
+                  <SearchableCombobox
+                    id="req-best-time"
+                    label="Best Time to Reach You"
+                    value={form.bestTimeToContact}
+                    onChange={(val) => updateField('bestTimeToContact', val)}
+                    options={BEST_TIME_OPTIONS}
+                    placeholder="Select or type convenient hours..."
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-start gap-2.5 rounded-md border border-[#E6DFD3] bg-[#FAF8F5] p-3.5 text-xs text-slate-600">
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#1E3A5F]" />
+                <span>
+                  No email or password is required. Your verified phone number is kept private and
+                  used only to confirm your timeline &amp; pricing.
+                </span>
               </div>
             </section>
           )}
@@ -1417,7 +1627,7 @@ export default function Register() {
                   type="button"
                   onClick={handleBack}
                   disabled={submitting}
-                  className="inline-flex items-center gap-2 rounded-md border border-[#CFC5B4] bg-white px-5 py-2.5 text-sm font-medium text-slate-800 hover:bg-[#FAF8F5] disabled:opacity-50"
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-[#CFC5B4] bg-white px-5 py-2.5 text-sm font-medium text-slate-800 hover:bg-[#FAF8F5] disabled:opacity-50"
                 >
                   <ArrowLeft className="h-4 w-4" />
                   Back
@@ -1426,11 +1636,11 @@ export default function Register() {
                 <div />
               )}
 
-              {step < 5 ? (
+              {step < 4 ? (
                 <button
                   type="button"
                   onClick={handleNext}
-                  className="inline-flex items-center gap-2 rounded-md bg-slate-900 px-6 py-2.5 text-sm font-medium text-white hover:bg-[#1E3A5F]"
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-md bg-slate-900 px-6 py-2.5 text-sm font-medium text-white hover:bg-[#1E3A5F]"
                 >
                   Continue
                   <ArrowRight className="h-4 w-4" />
@@ -1438,21 +1648,21 @@ export default function Register() {
               ) : (
                 <button
                   type="button"
-                  onClick={handleSubmitRequest}
-                  disabled={submitting}
-                  className="inline-flex items-center gap-2 rounded-md bg-slate-900 px-7 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#1E3A5F] disabled:opacity-60"
+                  onClick={handleConfirmOrder}
+                  disabled={submitting || otpVerifying}
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-md bg-slate-900 px-7 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#1E3A5F] disabled:opacity-60"
                 >
-                  {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Submit Work Request
+                  {(submitting || otpVerifying) && <Loader2 className="h-4 w-4 animate-spin" />}
+                  {isCurrentPhoneVerified ? 'Confirm Order' : 'Verify OTP & Confirm Order'}
                 </button>
               )}
             </div>
 
-            {step === 5 && (
+            {step === 4 && (
               <p className="mt-4 flex items-center justify-center gap-2 text-center text-xs text-slate-500 sm:justify-end">
                 <Phone className="h-3.5 w-3.5 text-[#1E3A5F]" />
-                After submitting your request, our team will review your requirements and contact
-                you on your provided phone number.
+                After confirming your order, our team will contact you on your verified phone
+                number.
               </p>
             )}
           </div>
