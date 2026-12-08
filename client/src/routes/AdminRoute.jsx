@@ -14,7 +14,7 @@ export default function AdminRoute() {
   }
 
   if (!isAdmin) {
-    return <Navigate to="/client/dashboard" replace />;
+    return <Navigate to="/login" replace />;
   }
 
   return <Outlet />;
