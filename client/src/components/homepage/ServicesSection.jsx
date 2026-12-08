@@ -103,13 +103,11 @@ export default function ServicesSection() {
     const prefill = { category: categoryValue };
     sessionStorage.setItem('writeflow_pending_quote', JSON.stringify(prefill));
 
-    if (isAuthenticated && !isAdmin) {
-      navigate('/client/requests/new', { state: { quote: prefill } });
-    } else if (isAuthenticated && isAdmin) {
+    if (isAuthenticated && isAdmin) {
       navigate('/admin/requests');
     } else {
       navigate('/register', {
-        state: { redirectTo: '/client/requests/new', quote: prefill },
+        state: { quote: prefill },
       });
     }
   };
