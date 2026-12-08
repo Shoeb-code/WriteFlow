@@ -51,6 +51,13 @@ export async function loginUser({ email, password }) {
     throw new ApiError(403, 'Your account has been deactivated. Contact support.');
   }
 
+  if (user.role !== USER_ROLES.ADMIN) {
+    throw new ApiError(
+      403,
+      'Portal login is restricted to administrators. Clients can submit work requests directly without an account.'
+    );
+  }
+
   const isMatch = await user.comparePassword(password);
   if (!isMatch) {
     throw new ApiError(401, 'Invalid email or password.');
