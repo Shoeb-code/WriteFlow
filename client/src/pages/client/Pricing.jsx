@@ -25,7 +25,7 @@ import Loader from '../../components/common/Loader';
 export default function Pricing({ standalone = false }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { isAuthenticated, isAdmin } = useAuth();
+  const { isAdmin } = useAuth();
   const calculatorSectionRef = useRef(null);
 
   const previewDraft = searchParams.get('preview') === 'draft';
@@ -125,11 +125,6 @@ export default function Pricing({ standalone = false }) {
       sessionStorage.setItem('writeflow_pending_quote', JSON.stringify(payload));
     } catch {
       // Ignore storage failures
-    }
-
-    if (isAuthenticated && !isAdmin) {
-      navigate('/client/requests/new', { state: { quote: payload } });
-      return;
     }
 
     if (isAdmin) {
