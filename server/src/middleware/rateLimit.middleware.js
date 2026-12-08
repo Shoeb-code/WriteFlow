@@ -1,12 +1,13 @@
 import ApiError from '../utils/ApiError.js';
 
 /**
- * Simple in-memory sliding-window rate limiter keyed by client IP.
+ * In-memory sliding-window rate limiter keyed by IP or a custom keyGenerator (e.g. phone).
  */
 export function createRateLimiter({
   windowMs = 15 * 60 * 1000,
   maxRequests = 15,
-  message = 'Too many requests from this IP. Please try again later.',
+  message = 'Too many requests. Please try again later.',
+  keyGenerator = null,
 } = {}) {
   const hits = new Map();
 
@@ -34,16 +35,22 @@ export function createRateLimiter({
       req.socket?.remoteAddress ||
       'unknown';
 
+    const customKey = typeof keyGenerator === 'function' ? keyGenerator(req, ip) : null;
+    if (typeof keyGenerator === 'function' && !customKey) {
+      return next();
+    }
+
+    const bucketKey = customKey ? `k:${customKey}` : `ip:${ip}`;
     const now = Date.now();
     const cutoff = now - windowMs;
-    const recent = (hits.get(ip) || []).filter((ts) => ts > cutoff);
+    const recent = (hits.get(bucketKey) || []).filter((ts) => ts > cutoff);
 
     if (recent.length >= maxRequests) {
       return next(new ApiError(429, message));
     }
 
     recent.push(now);
-    hits.set(ip, recent);
+    hits.set(bucketKey, recent);
     return next();
   };
 }
