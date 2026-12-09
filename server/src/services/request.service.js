@@ -16,7 +16,11 @@ import {
 import { deleteStoredFile } from '../middleware/upload.middleware.js';
 import notificationService from './notification.service.js';
 import { resolveActivePublishedPlan } from './pricing.service.js';
-import { consumeOtpVerificationToken } from './otp.service.js';
+import {
+  consumeEmailVerificationToken,
+  consumeOtpVerificationToken,
+  normalizeEmailAddress,
+} from './otp.service.js';
 
 const PENDING_STATUS_GROUP = [
   'Pending',
@@ -183,17 +187,34 @@ export async function createWritingRequest({ clientUser = null, payload, attachm
     }
   }
 
+  let emailVerificationResult = {
+    email: normalizeEmailAddress(payload.email) || '',
+    emailVerified: false,
+    emailVerifiedAt: null,
+  };
+
+  if (payload.emailVerificationToken && payload.emailVerificationToken.trim()) {
+    const consumed = await consumeEmailVerificationToken({
+      email: payload.email,
+      token: payload.emailVerificationToken.trim(),
+    });
+    emailVerificationResult = {
+      email: normalizeEmailAddress(payload.email) || '',
+      ...consumed,
+    };
+  } else if (!clientUser) {
+    throw new ApiError(
+      400,
+      'Please verify your email address with OTP before submitting your request.'
+    );
+  }
+
   let otpVerificationResult = { phoneVerified: false, phoneVerifiedAt: null };
   if (payload.otpVerificationToken && payload.otpVerificationToken.trim()) {
     otpVerificationResult = await consumeOtpVerificationToken({
       phone: normalizedPhone,
       token: payload.otpVerificationToken.trim(),
     });
-  } else if (!clientUser) {
-    throw new ApiError(
-      400,
-      'Please verify your phone number with OTP before confirming your request.'
-    );
   }
 
   const rawDate = payload.preferredCompletionDate || payload.preferredDeliveryDate;
@@ -246,6 +267,9 @@ export async function createWritingRequest({ clientUser = null, payload, attachm
     client: clientUser?._id || null,
     clientInfo: {
       name: payload.name.trim(),
+      email: emailVerificationResult.email,
+      emailVerified: emailVerificationResult.emailVerified,
+      emailVerifiedAt: emailVerificationResult.emailVerifiedAt,
       phone: normalizedPhone,
       whatsappNumber: normalizedWhatsapp,
       preferredContactMethod: payload.preferredContactMethod?.trim() || 'Call or WhatsApp',
