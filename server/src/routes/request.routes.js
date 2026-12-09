@@ -1,10 +1,12 @@
 import { Router } from 'express';
 import {
+  confirmEmailOtp,
   confirmPhoneOtp,
   createRequest,
   getMyRequests,
   getRequestById,
   getRequestByReference,
+  requestEmailOtp,
   requestPhoneOtp,
 } from '../controllers/request.controller.js';
 import { authenticate, optionalAuthenticate } from '../middleware/auth.middleware.js';
@@ -13,7 +15,12 @@ import { createRateLimiter } from '../middleware/rateLimit.middleware.js';
 import { uploadAttachments } from '../middleware/upload.middleware.js';
 import { validateBody } from '../middleware/validate.middleware.js';
 import { normalizeIndianPhone } from '../utils/constants.js';
-import { createWorkRequestSchema } from '../validators/request.validator.js';
+import { normalizeEmailAddress } from '../services/otp.service.js';
+import {
+  createWorkRequestSchema,
+  sendEmailOtpSchema,
+  verifyEmailOtpSchema,
+} from '../validators/request.validator.js';
 
 const router = Router();
 
@@ -55,7 +62,37 @@ const otpVerifyPhoneLimiter = createRateLimiter({
   message: 'Too many OTP verification attempts for this phone number. Please wait and try again.',
 });
 
-// Phone OTP endpoints for public work request phone verification
+const emailOtpSendLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 6,
+  keyGenerator: (req) => normalizeEmailAddress(req.body?.email),
+  message: 'Too many OTP requests for this email address. Please wait before trying again.',
+});
+
+const emailOtpVerifyLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 15,
+  keyGenerator: (req) => normalizeEmailAddress(req.body?.email),
+  message: 'Too many verification attempts for this email address. Please wait and try again.',
+});
+
+// Email OTP endpoints (Brevo Transactional Email API)
+router.post(
+  '/email-otp/send',
+  otpSendIpLimiter,
+  emailOtpSendLimiter,
+  validateBody(sendEmailOtpSchema),
+  requestEmailOtp
+);
+router.post(
+  '/email-otp/verify',
+  otpVerifyIpLimiter,
+  emailOtpVerifyLimiter,
+  validateBody(verifyEmailOtpSchema),
+  confirmEmailOtp
+);
+
+// Phone OTP endpoints preserved for future activation (disabled in UI for now)
 router.post('/otp/send', otpSendIpLimiter, otpSendPhoneLimiter, requestPhoneOtp);
 router.post('/otp/verify', otpVerifyIpLimiter, otpVerifyPhoneLimiter, confirmPhoneOtp);
 
