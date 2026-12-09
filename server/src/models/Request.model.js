@@ -94,6 +94,21 @@ const requestSchema = new mongoose.Schema(
         minlength: [2, 'Name must be at least 2 characters'],
         maxlength: [100, 'Name cannot exceed 100 characters'],
       },
+      email: {
+        type: String,
+        trim: true,
+        lowercase: true,
+        default: '',
+        index: true,
+      },
+      emailVerified: {
+        type: Boolean,
+        default: false,
+      },
+      emailVerifiedAt: {
+        type: Date,
+        default: null,
+      },
       phone: {
         type: String,
         required: [true, 'Phone number is required'],
