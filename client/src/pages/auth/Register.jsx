@@ -7,7 +7,9 @@ import {
   Copy,
   Feather,
   Loader2,
+  Mail,
   Paperclip,
+  Smartphone,
   Trash2,
   UploadCloud,
 } from 'lucide-react';
@@ -45,6 +47,7 @@ const STEPS = [
   { id: 4, title: 'Review & Submit' },
 ];
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const ALLOWED_EXTENSIONS = new Set(['.pdf', '.doc', '.docx', '.jpg', '.jpeg', '.png']);
 const ALLOWED_MIME_TYPES = new Set([
   'application/pdf',
@@ -55,6 +58,10 @@ const ALLOWED_MIME_TYPES = new Set([
 ]);
 const MAX_FILES = 5;
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
+
+function normalizeEmail(raw = '') {
+  return String(raw).trim().toLowerCase();
+}
 
 function getDateIsoOffset(offsetDays = 0) {
   const now = new Date();
@@ -108,19 +115,20 @@ export default function Register() {
   const [sameAsMobile, setSameAsMobile] = useState(true);
   const [languageChoice, setLanguageChoice] = useState('English');
 
-  // Step 4 Phone OTP verification states (strictly reserved for Step 4)
+  // Step 4 Verification Method & Email OTP state (Mobile OTP preserved but disabled "Coming Soon")
+  const [verificationMethod] = useState('email');
   const [otpSent, setOtpSent] = useState(false);
   const [otpSending, setOtpSending] = useState(false);
   const [otpVerifying, setOtpVerifying] = useState(false);
   const [otpInput, setOtpInput] = useState('');
-  const [otpVerifiedPhone, setOtpVerifiedPhone] = useState('');
-  const [otpVerificationToken, setOtpVerificationToken] = useState('');
+  const [verifiedEmail, setVerifiedEmail] = useState('');
+  const [emailVerificationToken, setEmailVerificationToken] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
-  const [demoOtpBanner, setDemoOtpBanner] = useState('');
 
   const [form, setForm] = useState({
     // Step 1: Contact Details
     name: '',
+    email: '',
     phone: '',
     whatsappNumber: '',
     // Step 2: Work Details
@@ -191,14 +199,14 @@ export default function Register() {
   const pricingOptions = useMemo(() => buildRequestPricingOptions(livePlans), [livePlans]);
   const fieldConfig = WORK_TYPE_FIELDS[form.workType] || WORK_TYPE_FIELDS.Other;
   const normalizedPhone = normalizeIndianPhone(form.phone);
+  const normalizedEmail = normalizeEmail(form.email);
+  const isEmailValid = EMAIL_REGEX.test(normalizedEmail);
   const resolvedWhatsapp = sameAsMobile
     ? normalizedPhone || form.phone.trim()
     : normalizeIndianPhone(form.whatsappNumber) || form.whatsappNumber.trim() || 'Not provided';
 
-  const isCurrentPhoneVerified =
-    Boolean(normalizedPhone) &&
-    otpVerifiedPhone === normalizedPhone &&
-    Boolean(otpVerificationToken);
+  const isCurrentEmailVerified =
+    isEmailValid && verifiedEmail === normalizedEmail && Boolean(emailVerificationToken);
 
   const resolvedLanguage =
     languageChoice === 'Other' ? form.customLanguage.trim() || 'Other' : languageChoice;
@@ -213,15 +221,15 @@ export default function Register() {
   const updateField = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }));
 
-    if (key === 'phone') {
-      const nextNorm = normalizeIndianPhone(value);
-      if (nextNorm !== otpVerifiedPhone) {
-        setOtpVerifiedPhone('');
-        setOtpVerificationToken('');
+    // Invalidate existing verification if email changes at any step
+    if (key === 'email') {
+      const nextNormEmail = normalizeEmail(value);
+      if (nextNormEmail !== verifiedEmail) {
+        setVerifiedEmail('');
+        setEmailVerificationToken('');
         setOtpSent(false);
         setOtpInput('');
         setResendCooldown(0);
-        setDemoOtpBanner('');
       }
     }
 
@@ -286,6 +294,9 @@ export default function Register() {
       if (!form.name.trim() || form.name.trim().length < 2) {
         nextErrors.name = 'Please enter your full name (at least 2 characters).';
       }
+      if (!isEmailValid) {
+        nextErrors.email = 'Please enter a valid email address.';
+      }
       if (!normalizeIndianPhone(form.phone)) {
         nextErrors.phone = 'Please enter a valid 10-digit Indian mobile number.';
       }
@@ -328,7 +339,7 @@ export default function Register() {
         nextErrors.customLanguage = 'Please specify your preferred language.';
       }
       if (!form.preferredCompletionDate) {
-        nextErrors.preferredCompletionDate = 'Please select a preferred completion date.';
+        nextErrors.preferredCompletionDate = 'Please choose a preferred completion date.';
       } else if (form.preferredCompletionDate < minDate) {
         nextErrors.preferredCompletionDate = 'Completion date cannot be in the past.';
       }
@@ -349,36 +360,35 @@ export default function Register() {
     setStep((prev) => Math.max(1, prev - 1));
   };
 
-  const handleSendOtp = async () => {
+  const handleSendEmailOtp = async () => {
     if (otpSending || resendCooldown > 0) return;
 
-    if (!normalizedPhone) {
-      toast.error('Please enter a valid 10-digit mobile number in Step 1.');
+    if (!isEmailValid) {
+      toast.error('Please enter a valid email address in Step 1.');
       setStep(1);
       return;
     }
 
     setOtpSending(true);
     try {
-      const data = await requestService.sendPhoneOtp(form.phone.trim());
+      const data = await requestService.sendEmailOtp(normalizedEmail);
       setOtpSent(true);
       setResendCooldown(data.resendCooldownSeconds || 60);
-      setDemoOtpBanner(data.demoOtp || '');
       setErrors((prev) => {
         const next = { ...prev };
         delete next.otp;
         return next;
       });
-      toast.success(`OTP sent to ${data.maskedPhone || normalizedPhone}`);
+      toast.success(`Verification code sent to ${data.maskedEmail || normalizedEmail}`);
     } catch (error) {
-      toast.error(error.message || 'Unable to send OTP right now.');
+      toast.error(error.message || 'Unable to send verification email right now.');
     } finally {
       setOtpSending(false);
     }
   };
 
-  const handleVerifyPhoneNumber = async () => {
-    if (otpVerifying || !normalizedPhone) return;
+  const handleVerifyEmail = async () => {
+    if (otpVerifying || !isEmailValid) return;
 
     if (!/^\d{6}$/.test(otpInput.trim())) {
       setErrors((prev) => ({ ...prev, otp: 'Please enter the 6-digit verification code.' }));
@@ -387,21 +397,21 @@ export default function Register() {
 
     setOtpVerifying(true);
     try {
-      const res = await requestService.verifyPhoneOtp({
-        phone: form.phone.trim(),
+      const res = await requestService.verifyEmailOtp({
+        email: normalizedEmail,
         otp: otpInput.trim(),
       });
-      setOtpVerifiedPhone(res.phone);
-      setOtpVerificationToken(res.otpVerificationToken);
-      setDemoOtpBanner('');
+      setVerifiedEmail(res.email);
+      setEmailVerificationToken(res.emailVerificationToken);
+      setOtpInput('');
       setErrors((prev) => {
         const next = { ...prev };
         delete next.otp;
         return next;
       });
-      toast.success('Phone number verified');
+      toast.success('Email address verified');
     } catch (error) {
-      const msg = error.message || 'Invalid or expired OTP.';
+      const msg = error.message || 'Invalid or expired verification code.';
       setErrors((prev) => ({ ...prev, otp: msg }));
       toast.error(msg);
     } finally {
@@ -420,12 +430,12 @@ export default function Register() {
       }
     }
 
-    if (!isCurrentPhoneVerified) {
+    if (!isCurrentEmailVerified) {
       setErrors((prev) => ({
         ...prev,
-        otp: 'Please verify your phone number before submitting.',
+        otp: 'Please verify your email address before submitting.',
       }));
-      toast.error('Phone verification is required.');
+      toast.error('Email verification is required.');
       return;
     }
 
@@ -433,11 +443,12 @@ export default function Register() {
     try {
       const fd = new FormData();
       fd.append('name', form.name.trim());
+      fd.append('email', normalizedEmail);
       fd.append('phone', form.phone.trim());
       if (!sameAsMobile && form.whatsappNumber.trim()) {
         fd.append('whatsappNumber', form.whatsappNumber.trim());
       }
-      fd.append('otpVerificationToken', otpVerificationToken);
+      fd.append('emailVerificationToken', emailVerificationToken);
 
       fd.append('workType', form.workType);
       if (form.workType === 'Other' && form.customWorkType.trim()) {
@@ -502,10 +513,9 @@ export default function Register() {
     setErrors({});
     setOtpSent(false);
     setOtpInput('');
-    setOtpVerifiedPhone('');
-    setOtpVerificationToken('');
+    setVerifiedEmail('');
+    setEmailVerificationToken('');
     setResendCooldown(0);
-    setDemoOtpBanner('');
     setSubmissionKey(createSubmissionKey());
     setForm((prev) => ({
       ...prev,
@@ -540,7 +550,7 @@ export default function Register() {
             <div className="mt-5 text-center">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700">
                 <Check className="h-3.5 w-3.5" />
-                Phone Verified ({savedReq?.clientInfo?.phone || normalizedPhone})
+                Email Verified ({savedReq?.clientInfo?.email || normalizedEmail})
               </span>
 
               <h1 className="mt-4 text-2xl font-semibold tracking-tight text-slate-900">
@@ -656,7 +666,6 @@ export default function Register() {
 
         {/* Refined 4-Step Progress Indicator */}
         <nav aria-label="Form Progress" className="mb-6">
-          {/* Desktop / Tablet Connected Stepper */}
           <div className="hidden items-center sm:flex">
             {STEPS.map((item, idx) => {
               const isCompleted = step > item.id;
@@ -708,7 +717,6 @@ export default function Register() {
             })}
           </div>
 
-          {/* Mobile Compact Stepper */}
           <div className="space-y-2.5 sm:hidden">
             <div className="flex items-center justify-between text-xs">
               <span className="font-medium text-slate-500">Step {step} of 4</span>
@@ -757,6 +765,31 @@ export default function Register() {
                   />
                   {errors.name && (
                     <p className="mt-1 text-xs font-medium text-rose-600">{errors.name}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="req-email" className="block text-sm font-medium text-slate-700">
+                    Email Address <span className="text-rose-600">*</span>
+                  </label>
+                  <input
+                    id="req-email"
+                    type="email"
+                    autoComplete="email"
+                    value={form.email}
+                    onChange={(e) => updateField('email', e.target.value)}
+                    placeholder="Enter your email address"
+                    className={`mt-1.5 block h-10 w-full rounded-lg border bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:outline-none focus:ring-2 ${
+                      errors.email
+                        ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
+                        : 'border-slate-300 focus:border-blue-600 focus:ring-blue-600/15'
+                    }`}
+                  />
+                  <p className="mt-1 text-xs text-slate-500">
+                    We&apos;ll send a verification code to this email before submitting your request.
+                  </p>
+                  {errors.email && (
+                    <p className="mt-1 text-xs font-medium text-rose-600">{errors.email}</p>
                   )}
                 </div>
 
@@ -1294,15 +1327,15 @@ export default function Register() {
             </section>
           )}
 
-          {/* STEP 4 – REVIEW, OTP VERIFICATION & SUBMIT */}
+          {/* STEP 4 – REVIEW, VERIFICATION METHOD & SUBMIT */}
           {step === 4 && (
             <section aria-labelledby="step-4-heading" className="space-y-6">
               <div>
                 <h2 id="step-4-heading" className="text-lg font-semibold text-slate-900 sm:text-xl">
-                  Review &amp; verify your phone
+                  Review &amp; verify email
                 </h2>
                 <p className="mt-1 text-sm text-slate-500">
-                  Check your details below and verify your mobile number to submit.
+                  Review your request summary and verify your email address before submitting.
                 </p>
               </div>
 
@@ -1322,10 +1355,16 @@ export default function Register() {
                       Edit
                     </button>
                   </div>
-                  <dl className="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+                  <dl className="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
                     <div>
                       <dt className="text-xs text-slate-500">Name</dt>
                       <dd className="mt-0.5 font-medium text-slate-900">{form.name}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-slate-500">Email Address</dt>
+                      <dd className="mt-0.5 truncate font-medium text-slate-900">
+                        {normalizedEmail}
+                      </dd>
                     </div>
                     <div>
                       <dt className="text-xs text-slate-500">Mobile Number</dt>
@@ -1446,117 +1485,157 @@ export default function Register() {
                 </div>
               </div>
 
-              {/* Phone Verification Block (Only at Step 4) */}
-              <div
-                className={`rounded-lg border p-4 sm:p-5 ${
-                  isCurrentPhoneVerified
-                    ? 'border-emerald-200 bg-emerald-50/50'
-                    : 'border-slate-200 bg-white'
-                }`}
-              >
-                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      {isCurrentPhoneVerified && (
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-                      )}
-                      <h3 className="text-sm font-semibold text-slate-900">
-                        {isCurrentPhoneVerified
-                          ? `Phone number verified (${otpVerifiedPhone})`
-                          : 'Mobile OTP Verification'}
-                      </h3>
+              {/* Verification Method Selection (Email OTP active; Mobile OTP disabled "Coming Soon") */}
+              <div className="space-y-4">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900">Verification Method</h3>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Choose how you would like to verify before submitting your request.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {/* Option A: Email OTP (Default & Available) */}
+                  <div
+                    role="radio"
+                    aria-checked={verificationMethod === 'email'}
+                    className="rounded-lg border border-blue-600 bg-blue-50/35 p-4"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Mail className="h-4 w-4 text-blue-600" />
+                        <span className="text-sm font-semibold text-slate-900">Email OTP</span>
+                      </div>
+                      <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
+                        Available
+                      </span>
                     </div>
-                    <p className="mt-0.5 text-xs text-slate-500">
-                      {isCurrentPhoneVerified
-                        ? 'Verification complete. You can now submit your work request.'
-                        : `Send a 6-digit verification code to ${normalizedPhone || form.phone}.`}
+                    <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                      Receive a one-time verification code in your email inbox.
                     </p>
                   </div>
 
-                  {!isCurrentPhoneVerified && (
-                    <button
-                      type="button"
-                      onClick={handleSendOtp}
-                      disabled={otpSending || resendCooldown > 0 || !normalizedPhone}
-                      className="inline-flex h-10 w-full shrink-0 cursor-pointer items-center justify-center rounded-lg bg-slate-900 px-4 text-xs font-medium text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
-                    >
-                      {otpSending ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : resendCooldown > 0 ? (
-                        `Resend OTP (${resendCooldown}s)`
-                      ) : otpSent ? (
-                        'Resend OTP'
-                      ) : (
-                        'Send OTP'
-                      )}
-                    </button>
-                  )}
+                  {/* Option B: Mobile OTP (Disabled / Coming Soon) */}
+                  <button
+                    type="button"
+                    disabled
+                    aria-disabled="true"
+                    className="cursor-not-allowed rounded-lg border border-slate-200 bg-slate-50/80 p-4 text-left opacity-65"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Smartphone className="h-4 w-4 text-slate-400" />
+                        <span className="text-sm font-semibold text-slate-600">Mobile OTP</span>
+                      </div>
+                      <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-500">
+                        Coming Soon
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+                      SMS verification is temporarily unavailable. Use Email OTP to continue.
+                    </p>
+                  </button>
                 </div>
 
-                {otpSent && !isCurrentPhoneVerified && (
-                  <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
-                    {demoOtpBanner && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
-                        <span>
-                          Demo Verification Code:{' '}
-                          <strong className="font-mono font-semibold text-slate-900">
-                            {demoOtpBanner}
-                          </strong>
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setOtpInput(demoOtpBanner)}
-                          className="cursor-pointer rounded border border-slate-300 bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
-                        >
-                          Fill code
-                        </button>
+                {/* Email OTP Interaction Box */}
+                <div
+                  className={`rounded-lg border p-4 sm:p-5 ${
+                    isCurrentEmailVerified
+                      ? 'border-emerald-200 bg-emerald-50/50'
+                      : 'border-slate-200 bg-white'
+                  }`}
+                >
+                  <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        {isCurrentEmailVerified && (
+                          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                        )}
+                        <h4 className="truncate text-sm font-semibold text-slate-900">
+                          {isCurrentEmailVerified
+                            ? `Email verified (${verifiedEmail})`
+                            : 'Verify Your Email Address'}
+                        </h4>
                       </div>
-                    )}
+                      <p className="mt-0.5 truncate text-xs text-slate-500">
+                        {isCurrentEmailVerified
+                          ? 'Verification complete. You can now submit your work request.'
+                          : `Code will be sent to ${normalizedEmail}`}
+                      </p>
+                    </div>
 
-                    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-                      <input
-                        id="req-otp-code"
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        maxLength={6}
-                        value={otpInput}
-                        onChange={(e) => {
-                          const digits = e.target.value.replace(/\D/g, '').slice(0, 6);
-                          setOtpInput(digits);
-                          if (errors.otp) {
-                            setErrors((prev) => {
-                              const next = { ...prev };
-                              delete next.otp;
-                              return next;
-                            });
-                          }
-                        }}
-                        placeholder="Enter 6-digit OTP"
-                        className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3.5 font-mono text-sm font-semibold tracking-[0.22em] text-slate-900 placeholder:font-sans placeholder:text-xs placeholder:font-normal placeholder:tracking-normal placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/15 sm:w-48"
-                      />
-
+                    {!isCurrentEmailVerified && (
                       <button
                         type="button"
-                        onClick={handleVerifyPhoneNumber}
-                        disabled={otpVerifying || otpInput.trim().length !== 6}
-                        className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-blue-600 bg-blue-50 px-4 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-100/70 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:text-sm"
+                        onClick={handleSendEmailOtp}
+                        disabled={otpSending || resendCooldown > 0 || !isEmailValid}
+                        className="inline-flex h-10 w-full shrink-0 cursor-pointer items-center justify-center rounded-lg bg-slate-900 px-4 text-xs font-medium text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
                       >
-                        {otpVerifying && <Loader2 className="h-4 w-4 animate-spin" />}
-                        Verify Phone Number
+                        {otpSending ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : resendCooldown > 0 ? (
+                          `Resend OTP (${resendCooldown}s)`
+                        ) : otpSent ? (
+                          'Resend OTP'
+                        ) : (
+                          'Send OTP'
+                        )}
                       </button>
-                    </div>
+                    )}
                   </div>
-                )}
 
-                {errors.otp && (
-                  <p className="mt-2 text-xs font-medium text-rose-600">{errors.otp}</p>
-                )}
+                  {otpSent && !isCurrentEmailVerified && (
+                    <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
+                      <p className="text-xs text-slate-600">
+                        Enter the 6-digit verification code sent to{' '}
+                        <span className="font-medium text-slate-900">{normalizedEmail}</span>.
+                      </p>
+
+                      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                        <input
+                          id="req-otp-code"
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          maxLength={6}
+                          value={otpInput}
+                          onChange={(e) => {
+                            const digits = e.target.value.replace(/\D/g, '').slice(0, 6);
+                            setOtpInput(digits);
+                            if (errors.otp) {
+                              setErrors((prev) => {
+                                const next = { ...prev };
+                                delete next.otp;
+                                return next;
+                              });
+                            }
+                          }}
+                          placeholder="Enter 6-digit code"
+                          className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3.5 font-mono text-sm font-semibold tracking-[0.22em] text-slate-900 placeholder:font-sans placeholder:text-xs placeholder:font-normal placeholder:tracking-normal placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/15 sm:w-48"
+                        />
+
+                        <button
+                          type="button"
+                          onClick={handleVerifyEmail}
+                          disabled={otpVerifying || otpInput.trim().length !== 6}
+                          className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-blue-600 bg-blue-50 px-4 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-100/70 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:text-sm"
+                        >
+                          {otpVerifying && <Loader2 className="h-4 w-4 animate-spin" />}
+                          Verify Email
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {errors.otp && (
+                    <p className="mt-2 text-xs font-medium text-rose-600">{errors.otp}</p>
+                  )}
+                </div>
               </div>
             </section>
           )}
 
-          {/* Consistent Navigation Controls Across All Steps */}
+          {/* Consistent Navigation Controls */}
           <div className="mt-7 border-t border-slate-100 pt-5">
             <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:items-center sm:justify-between">
               {step > 1 ? (
@@ -1584,7 +1663,7 @@ export default function Register() {
                 <button
                   type="button"
                   onClick={handleFinalSubmit}
-                  disabled={!isCurrentPhoneVerified || submitting}
+                  disabled={!isCurrentEmailVerified || submitting}
                   className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-blue-600 px-6 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
                 >
                   {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -1593,9 +1672,9 @@ export default function Register() {
               )}
             </div>
 
-            {step === 4 && !isCurrentPhoneVerified && (
+            {step === 4 && !isCurrentEmailVerified && (
               <p className="mt-2.5 text-center text-xs text-slate-500 sm:text-right">
-                Verify your phone number above to submit your request.
+                Verify your email address above to submit your request.
               </p>
             )}
           </div>
