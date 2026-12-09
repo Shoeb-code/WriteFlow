@@ -12,6 +12,7 @@ import {
   Eye,
   IndianRupee,
   Lock,
+  Mail,
   MessageCircle,
   Paperclip,
   Phone,
@@ -273,6 +274,7 @@ export default function AdminRequestDetails() {
 
   const refId = request.referenceId || request.requestId;
   const clientName = request.clientInfo?.name || request.client?.name || 'Client';
+  const clientEmail = request.clientInfo?.email || request.client?.email || '';
   const clientPhone = request.clientInfo?.phone || request.client?.phone || '';
   const whatsappRaw = request.clientInfo?.whatsappNumber || clientPhone;
   const whatsappUrl = whatsappRaw
@@ -617,6 +619,27 @@ export default function AdminRequestDetails() {
                 <User className="h-4 w-4 text-slate-400" />
                 <span className="font-semibold">{clientName}</span>
               </div>
+
+              {clientEmail && (
+                <div className="flex items-center justify-between gap-2">
+                  <a
+                    href={`mailto:${clientEmail}`}
+                    className="inline-flex min-w-0 items-center gap-2 font-medium text-blue-600 hover:underline"
+                  >
+                    <Mail className="h-4 w-4 shrink-0 text-slate-400" />
+                    <span className="truncate">{clientEmail}</span>
+                  </a>
+                  <span
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      request.clientInfo?.emailVerified
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : 'bg-slate-100 text-slate-500'
+                    }`}
+                  >
+                    {request.clientInfo?.emailVerified ? 'Email Verified' : 'Unverified'}
+                  </span>
+                </div>
+              )}
 
               {clientPhone && (
                 <div className="flex items-center justify-between gap-2">
