@@ -25,6 +25,14 @@ export const createWorkRequestSchema = z
       .trim()
       .min(2, 'Full name must be at least 2 characters')
       .max(100, 'Full name cannot exceed 100 characters'),
+    email: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .email('Please enter a valid email address')
+      .max(254, 'Email address cannot exceed 254 characters')
+      .optional()
+      .default(''),
     phone: z
       .string({ required_error: 'Phone number is required' })
       .trim()
@@ -170,6 +178,12 @@ export const createWorkRequestSchema = z
       .max(200)
       .optional()
       .default(''),
+    emailVerificationToken: z
+      .string()
+      .trim()
+      .max(200)
+      .optional()
+      .default(''),
   })
   .superRefine((data, ctx) => {
     if (data.workType === 'Other' && !data.customWorkType.trim()) {
@@ -272,6 +286,28 @@ export const rejectRequestSchema = z.object({
     .trim()
     .min(5, 'Please provide a clear rejection reason (at least 5 characters)')
     .max(1000, 'Rejection reason cannot exceed 1,000 characters'),
+});
+
+export const sendEmailOtpSchema = z.object({
+  email: z
+    .string({ required_error: 'Email address is required' })
+    .trim()
+    .toLowerCase()
+    .email('Please enter a valid email address')
+    .max(254, 'Email address cannot exceed 254 characters'),
+});
+
+export const verifyEmailOtpSchema = z.object({
+  email: z
+    .string({ required_error: 'Email address is required' })
+    .trim()
+    .toLowerCase()
+    .email('Please enter a valid email address')
+    .max(254, 'Email address cannot exceed 254 characters'),
+  otp: z
+    .string({ required_error: 'Verification code is required' })
+    .trim()
+    .regex(/^\d{6}$/, 'Please enter the 6-digit verification code'),
 });
 
 export const sendMessageSchema = z.object({
