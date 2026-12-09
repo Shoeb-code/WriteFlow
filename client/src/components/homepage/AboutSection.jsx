@@ -1,4 +1,4 @@
-import articleWritingImg from '../../assets/images/article-blog-writing.jpg';
+import { STUDIO_MEDIA } from '../../data/editorialCatalog';
 import Reveal from './Reveal';
 
 const PILLARS = [
@@ -76,7 +76,7 @@ export default function AboutSection() {
           <Reveal delay={80}>
             <figure className="overflow-hidden rounded-md border border-[#DFD7CA] bg-[#FAF8F5] shadow-md shadow-slate-900/5">
               <img
-                src={articleWritingImg}
+                src={STUDIO_MEDIA.article}
                 alt="Writer drafting structured prose on a laptop beside an open notebook and ceramic coffee cup"
                 className="aspect-[4/3] w-full object-cover"
                 loading="lazy"

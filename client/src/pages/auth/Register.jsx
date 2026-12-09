@@ -539,10 +539,10 @@ export default function Register() {
   if (submittedResult) {
     const savedReq = submittedResult.request;
     return (
-      <div className="min-h-screen bg-slate-50 text-slate-900 antialiased">
+      <div className="min-h-screen bg-[#FAF8F5] text-slate-900 antialiased">
         <Navbar />
         <main className="mx-auto max-w-[640px] px-4 py-12 sm:px-6 sm:py-16">
-          <div className="rounded-xl border border-slate-200 bg-white p-7 sm:p-10">
+          <div className="rounded-sm border border-[#DFD7CA] bg-white p-7 sm:p-10">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
               <CheckCircle2 className="h-6 w-6" />
             </div>
@@ -643,23 +643,23 @@ export default function Register() {
   }
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-slate-50 text-slate-900 antialiased">
+    <div className="min-h-screen overflow-x-hidden bg-[#FAF8F5] text-slate-900 antialiased">
       <Navbar />
 
       <main
         ref={formTopRef}
         className="mx-auto max-w-[780px] scroll-mt-16 px-4 py-8 sm:px-6 sm:py-12"
       >
-        {/* Minimal SaaS Header */}
+        {/* Minimal Editorial SaaS Header */}
         <header className="mb-8 text-center">
-          <div className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-slate-500">
-            <Feather className="h-3.5 w-3.5 text-blue-600" />
-            <span>WriteFlow</span>
+          <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-[#7A6A56]">
+            <Feather className="h-3.5 w-3.5 text-[#1E3A5F]" />
+            <span>WriteFlow · Project Brief</span>
           </div>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900 sm:text-[28px]">
+          <h1 className="mt-2 font-serif text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">
             Submit Your Work Request
           </h1>
-          <p className="mt-1.5 text-sm text-slate-500">
+          <p className="mt-2 text-sm text-slate-600">
             Share your requirements and our team will get in touch.
           </p>
         </header>

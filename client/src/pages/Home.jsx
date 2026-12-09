@@ -2,13 +2,10 @@ import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import Navbar from '../components/homepage/Navbar';
 import HeroSection from '../components/homepage/HeroSection';
-import AboutSection from '../components/homepage/AboutSection';
 import ServicesSection from '../components/homepage/ServicesSection';
 import WorkShowcase from '../components/homepage/WorkShowcase';
 import HowItWorks from '../components/homepage/HowItWorks';
-import DashboardPreview from '../components/homepage/DashboardPreview';
 import WhyWriteFlow from '../components/homepage/WhyWriteFlow';
-import FAQSection from '../components/homepage/FAQSection';
 import ReviewsSection from '../components/homepage/ReviewsSection';
 import FinalCTA from '../components/homepage/FinalCTA';
 import Footer from '../components/homepage/Footer';
@@ -17,12 +14,12 @@ export default function Home() {
   const location = useLocation();
 
   useEffect(() => {
-    document.title = 'WriteFlow – Professional Writing Services and Request Management';
+    document.title = 'WriteFlow – Editorial Writing & Request Studio';
     const metaDesc = document.querySelector('meta[name="description"]');
     if (metaDesc) {
       metaDesc.setAttribute(
         'content',
-        'Explore academic, research, business, technical, and content writing services through WriteFlow.'
+        'Image-first writing studio for assignments, notebooks, lab files, research work, reports, and articles.'
       );
     }
 
@@ -40,13 +37,10 @@ export default function Home() {
       <Navbar />
       <main>
         <HeroSection />
-        <AboutSection />
         <ServicesSection />
         <WorkShowcase />
         <HowItWorks />
-        <DashboardPreview />
         <WhyWriteFlow />
-        <FAQSection />
         <ReviewsSection />
         <FinalCTA />
       </main>
