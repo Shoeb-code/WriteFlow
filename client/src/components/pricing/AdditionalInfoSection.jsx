@@ -1,4 +1,5 @@
 import { WORDS_PER_PAGE } from '../../utils/constants';
+import { SpatialReveal } from '../motion/SpatialPrimitives';
 
 const DEFAULT_INFO_ITEMS = [
   {
@@ -23,7 +24,7 @@ const DEFAULT_INFO_ITEMS = [
   {
     title: 'Revisions',
     description:
-      'Any applicable revision terms are clearly communicated and confirmed in your request thread before a request is accepted.',
+      'Any applicable revision terms are clearly communicated and confirmed before a request is accepted.',
   },
   {
     title: 'Payment',
@@ -40,32 +41,40 @@ export default function AdditionalInfoSection({ pricingInformation = null }) {
       : DEFAULT_INFO_ITEMS;
 
   return (
-    <section aria-labelledby="additional-info-heading" className="space-y-8">
-      <div className="mx-auto max-w-2xl text-center">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#7A6A56]">
-          Order Guidelines
-        </p>
-        <h2
-          id="additional-info-heading"
-          className="mt-3 font-serif text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl"
-        >
-          Things You Should Know Before Ordering
-        </h2>
-      </div>
-
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {items.map((item, idx) => (
-          <div
-            key={item.id || item.title || idx}
-            className="rounded-md border border-[#DFD7CA] bg-white p-6 transition-colors hover:border-slate-400"
-          >
-            <span className="font-mono text-[11px] font-semibold text-[#8C7A63]">
-              {String(idx + 1).padStart(2, '0')}
-            </span>
-            <h3 className="mt-2 font-serif text-lg font-semibold text-slate-900">{item.title}</h3>
-            <p className="mt-2 text-sm leading-relaxed text-slate-600">{item.description}</p>
+    <section
+      aria-labelledby="additional-info-heading"
+      className="border-t border-[#E6DFD3] bg-[#FAF8F5] py-16 sm:py-24"
+    >
+      <div className="mx-auto max-w-7xl space-y-12 px-4 sm:px-6 lg:px-8">
+        <SpatialReveal>
+          <div className="max-w-xl">
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.22em] text-[#7A6A56]">
+              Order Guidelines
+            </p>
+            <h2
+              id="additional-info-heading"
+              className="mt-2 font-serif text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl"
+            >
+              Things You Should Know Before Ordering
+            </h2>
           </div>
-        ))}
+        </SpatialReveal>
+
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {items.map((item, idx) => (
+            <SpatialReveal key={item.id || item.title || idx} delay={(idx % 3) * 60}>
+              <div className="h-full rounded-sm border border-[#DFD7CA] bg-white p-6 transition-colors hover:border-[#9E9382]">
+                <span className="font-mono text-[11px] font-semibold text-[#8C7A63]">
+                  {String(idx + 1).padStart(2, '0')}
+                </span>
+                <h3 className="mt-2 font-serif text-xl font-semibold text-slate-900">
+                  {item.title}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-slate-600">{item.description}</p>
+              </div>
+            </SpatialReveal>
+          ))}
+        </div>
       </div>
     </section>
   );
