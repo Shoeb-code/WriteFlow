@@ -8,7 +8,27 @@ import {
   getClientRequests,
   getPublicRequestByReference,
 } from '../services/request.service.js';
-import { sendPhoneOtp, verifyPhoneOtp } from '../services/otp.service.js';
+import {
+  sendEmailOtp,
+  sendPhoneOtp,
+  verifyEmailOtp,
+  verifyPhoneOtp,
+} from '../services/otp.service.js';
+
+export const requestEmailOtp = asyncHandler(async (req, res) => {
+  const result = await sendEmailOtp(req.body?.email);
+  res
+    .status(200)
+    .json(new ApiResponse(200, result, 'Verification code sent to your email address.'));
+});
+
+export const confirmEmailOtp = asyncHandler(async (req, res) => {
+  const result = await verifyEmailOtp({
+    email: req.body?.email,
+    otp: req.body?.otp,
+  });
+  res.status(200).json(new ApiResponse(200, result, 'Email address verified successfully.'));
+});
 
 export const requestPhoneOtp = asyncHandler(async (req, res) => {
   const result = await sendPhoneOtp(req.body?.phone);
