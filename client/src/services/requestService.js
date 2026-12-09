@@ -9,6 +9,16 @@ export const requestService = {
     return data.data;
   },
 
+  async sendEmailOtp(email) {
+    const { data } = await api.post('/requests/email-otp/send', { email });
+    return data.data;
+  },
+
+  async verifyEmailOtp({ email, otp }) {
+    const { data } = await api.post('/requests/email-otp/verify', { email, otp });
+    return data.data;
+  },
+
   async sendPhoneOtp(phone) {
     const { data } = await api.post('/requests/otp/send', { phone });
     return data.data;
